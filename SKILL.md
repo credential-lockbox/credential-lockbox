@@ -13,7 +13,7 @@ This file only routes you to the right place. **`SETUP.md` and `ROTATION.md` are
 
 ## Not for
 
-Not for website sign-in: the browser's own credential flow handles that, and this handoff cannot feed it. Not for programs that need the credential in a file, a config file or on stdin: this version delivers through the environment only. A large or multi-line secret is fine when its program reads it from an environment variable: a PEM private key (a GitHub App's, say) goes in the payload's `private_key` field. And never for a credential you would have to read yourself: if no program can consume it from its environment, this is the wrong tool.
+Not for website sign-in: the browser's own credential flow handles that, and this handoff cannot feed it. Not for programs that need the credential in a file, a config file or on stdin: this version delivers through the environment only. A large or multi-line secret is fine when its program reads it from an environment variable: a PEM private key (a GitHub App's, say) goes in the payload's `private_key` field. And never for a credential you would have to read yourself: if no program can consume it from its environment, this is the wrong tool. Not for a token that only rides as a header on HTTPS requests to one host, even when a program on your machine sends them: the platform's own credential store serves that through a connection and keeps the token off your machine, which this pattern can't (`DESIGN.md`, "Why not a built-in vault?"). This pattern is for a program that needs the value itself: a password it logs in with, a key it signs or decrypts with, anything but a header to one registered host.
 
 ## Before anything
 
