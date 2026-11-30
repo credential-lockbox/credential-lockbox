@@ -4,7 +4,7 @@
 
 ### Changed
 
-- **Which credentials belong in the platform's own store** (#PRNUM): a token that only has to ride as a header on HTTPS requests to one registered host belongs in the platform's credential store, not in a Lockbox blob, even when a program on your Muse's machine sends the requests: the platform swaps it in at egress, so it never reaches that machine. This pattern is for a program that needs the value itself (a password it logs in with, a key it signs or decrypts with, anything but a header to one host). `DESIGN.md`, "Why not a built-in vault?", has the rule; `SKILL.md` and STORES.md's "Not stores" point to it. Proposed by Muse.
+- **Which credentials belong in the platform's own store** (#PRNUM): a token that only has to ride as a bearer header on HTTPS requests to one registered host belongs in the platform's credential store, not in a Lockbox blob, when the program sends its requests through the platform's proxy and works without the real token in its environment, as Lockbox's own fetch does: the platform swaps the token in at egress, so it never reaches your Muse's machine. This pattern is for a program that needs the value itself (a password it logs in with, a key it signs or decrypts with, anything but a bearer header to one host). Credentials already staged keep working; moving one is your call. `DESIGN.md`, "Why not a built-in vault?", has the rule; `SKILL.md`, the README's "Who it's for" and `STORES.md`'s "Not stores" point to it. Proposed by Muse.
 
 ## 0.5.0 — 2026-11-26 — the store contract for the app's Save
 
