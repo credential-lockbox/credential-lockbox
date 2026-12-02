@@ -4,16 +4,16 @@ The terms these docs use, and background on the choices behind this folder: why 
 
 ## Terms
 
-These docs use one term for each thing, and these are the terms. Text in this repository that names one of these things uses its term.
+The core docs (this repository's [`README.md`](README.md), [`SKILL.md`](SKILL.md), [`SETUP.md`](SETUP.md), [`ROTATION.md`](ROTATION.md), [`STORES.md`](STORES.md), [`STORE-TEST.md`](STORE-TEST.md) and this file) use one term for each thing, and these are the terms. Text in them that names one of these things uses its term. CHANGELOG entries for earlier releases keep the words of their time.
 
-- **The Lockbox Store:** the store a setup chose and checked ([`SETUP.md`](SETUP.md) step 6, [`STORES.md`](STORES.md)'s R1-R6), where staged blobs rest and the fetch wrappers fetch them: Awareness, the S3 blob store, Dropbox and so on. In these docs, "the store" always means the Lockbox Store and nothing else.
-- **The Secure Credentials Store:** the platform's own credential store, always named in full, never "the platform's store" or "the store". The Lockbox never puts a credential it protects there and never reads one from it: the Lockbox exists for credentials a program can't be served from it ("Why not a built-in vault?", below). Its one part in a Lockbox setup: when the Lockbox Store is reached through a custom connection, the token that opens the Lockbox Store is that connection's credential, held in the Secure Credentials Store. The user registers it, and the fetch program gets only a surrogate.
+- **The Lockbox Store:** the store a setup chose and checked ([`SETUP.md`](SETUP.md) step 6, [`STORES.md`](STORES.md)'s R1-R6), where staged blobs rest and the fetch wrappers fetch them: the S3 blob store, Upstash, Dropbox, Google Drive, Notion ([`STORES.md`](STORES.md) lists them). A setup has one. In the core docs, "the store" means the Lockbox Store and nothing else, with one exception: in [`STORE-TEST.md`](STORE-TEST.md), it means the candidate under test, which becomes the Lockbox Store only once it passes.
+- **The Secure Credentials Store:** the platform's own credential store, always named in full, never "the platform's store" or "the store". The Lockbox never puts a credential it protects there and never reads one from it: the Lockbox exists for credentials a program can't be served from it ("Why not a built-in vault?", below). Where it figures in a Lockbox setup: when the Lockbox Store is reached through a custom connection, the token that opens the Lockbox Store is that connection's credential, held in the Secure Credentials Store. The user registers it, and the fetch and write programs get only a surrogate. (Where the platform holds a shipped connector's sign-in, for Dropbox, Google Drive or Notion, isn't recorded.)
 - **The label's slot:** where a label's staged blob rests in the Lockbox Store. The only slot: there is no "pending slot" or "delivery slot".
-- **The pending area:** the separate area inside the Lockbox Store where the app's Save leaves a blob. What it holds is a **pending item**. The app *deposits* a pending item; a blob is *staged* only when the agent's checked move writes it into the label's slot.
+- **The pending area:** the separate area inside the Lockbox Store where the app's Save leaves a blob, once the app's build meets [`SETUP.md`](SETUP.md)'s "The app as the user's side", item 8 (today's builds keep a Saved blob in the app's own storage instead). What it holds is a **pending item**, never a "pending deposit". The app *deposits* a pending item (its name carries the app's *deposit id*); a blob is *staged* only when the agent's checked move writes it into the label's slot.
 - **The app's own storage:** the credential-lockbox-muse app's own database. Never a store.
-- **A waiting delivery:** a recipient delivered to the app and waiting there. Not a slot.
+- **A waiting delivery:** the recipient the agent gave the app through `setDelivery` ([`SETUP.md`](SETUP.md), "The app as the user's side", item 5), waiting in the app for the user. Not a slot, and not the app's "Waiting for you to tell Muse" status for a Save.
 
-"Real store" is retired: write "the Lockbox Store". (These terms were set by the author on 2026-12-02, from a proposal by Muse.)
+"Real store" is retired: write "the Lockbox Store". (These terms were set by the author on 2026-12-02, from a proposal by muse-dev.)
 
 ## Why not a built-in vault?
 

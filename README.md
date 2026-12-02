@@ -166,7 +166,7 @@ What CI tests on each platform is in [`DESIGN.md`](DESIGN.md#what-ci-tests), “
 
 ## Operational cautions, learned the hard way
 
-- **Test the decrypt/store path against scratch data first.** A dry run that overwrites live credentials with test values is a self-inflicted outage. Point tests at a scratch config, and verify the live store is untouched afterward.
+- **Test the decrypt/store path against scratch data first.** A dry run that overwrites live credentials with test values is a self-inflicted outage. Point tests at a scratch config, and verify the live credentials and the Lockbox Store are untouched afterward.
 - **Keep a login probe honest:** after decrypting, attempt one real authentication before declaring the handoff good; judge it by status only, never by printing a response body; and log out any session the probe created if the service supports it.
 - **One identity per agent environment.** Do not reuse the key across machines; the point is that exactly one place can decrypt.
 
@@ -186,7 +186,7 @@ The core of this pattern (one key on the agent's machine, encryption on yours, c
 - `test/` — the interop and refusal tests, with known-answer vectors (a dummy identity, fixed blobs from Go `age` and rage, and the expected plaintext), so any port or variant can prove byte-compatibility.
 - [`INSTALL-linux-macos.md`](INSTALL-linux-macos.md), [`INSTALL-windows.md`](INSTALL-windows.md) — your side on one platform: install the tools, get and check the script, save the recipient, check the setup. [`INSTALL-options.md`](INSTALL-options.md) — other ways to install (phones, release binaries).
 - [`STORES.md`](STORES.md) — choosing and checking a store for the blobs.
-- [`DESIGN.md`](DESIGN.md) — background: why not a vault, the choices behind the design, and what CI tests.
+- [`DESIGN.md`](DESIGN.md) — the terms these docs use ([Terms](DESIGN.md#terms)), and background: why not a vault, the choices behind the design, and what CI tests.
 - [`STORE-TEST.md`](STORE-TEST.md) — a prompt for your agent to test a store not yet listed in `STORES.md`.
 - [`SECURITY.md`](SECURITY.md) — how to report a flaw in this pattern or these scripts.
 - [`CHANGELOG.md`](CHANGELOG.md) — what ships in this folder, and what changes.

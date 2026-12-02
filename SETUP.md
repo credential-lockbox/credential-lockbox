@@ -190,6 +190,6 @@ Moved to [`ROTATION.md`](ROTATION.md) in this folder: Routine (steps 1 to 5), "S
 ## What not to do
 
 - Do not generate the identity anywhere except your own machine, and do not accept a private key from chat.
-- Do not run setup or decrypt tests against the user's live credentials with test data. Any dry run uses a scratch location, and you verify the live store is untouched afterward. The one exception is step 5's dummy by the fetch route: it goes through the store's pending area, never a label's slot, and item 10's steps delete it.
+- Do not run setup or decrypt tests against the user's Lockbox Store or live credentials with test data. Any dry run uses a scratch location, and you verify the Lockbox Store is untouched afterward. The one exception is step 5's dummy by the fetch route: it goes through the store's pending area, never a label's slot, and item 10's steps delete it.
 - Do not expand this to other services or machines without the user asking. One identity is for your environment only.
 - Do not include the private key, or this folder's key directory, in any backup or snapshot that also contains stored ciphertext — and if your environment snapshots your whole home directory together with your store, raise that with the user rather than assuming the separation invariant holds.
