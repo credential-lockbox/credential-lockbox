@@ -152,7 +152,7 @@ Score each item pass, partial, or fail, and give the evidence for each score: th
    anywhere on your machine, the app's own storage included? Does
    `delete-pending` remove it? Store a dummy blob under the label
    `store-test` itself (check 3's way): do `fetch-pending` and
-   `delete-pending` refuse that label slot's id? Does a new Save show
+   `delete-pending` refuse that label's slot id? Does a new Save show
    in `list-pending` at once, or only after a delay (how long)?
 
 Also say where a fetched blob lands on your side (in memory, or in a file, and on which disk), and remove any file copy when you are done. A synced or cached local copy counts as a local copy.
