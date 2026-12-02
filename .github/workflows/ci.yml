@@ -70,7 +70,7 @@ jobs:
             exit 1
           fi
       - name: shellcheck
-        run: shellcheck *.sh test/*.sh
+        run: shellcheck *.sh test/*.sh .github/scripts/*.sh
       - name: The scripts parse under bash 3.2 (macOS /bin/bash)
         # shellcheck doesn't know bash 3.2's parser bugs (a `)` in a case
         # pattern inside $(...) ends the substitution there). agent-setup.sh
@@ -291,7 +291,7 @@ jobs:
         # heading with a suffix, 9.9.9 has none. A new release adds its
         # version here, so a malformed heading fails CI before the tag.
         run: |
-          for want in 0.1.0 0.2.0 0.2.1 0.3.0 0.3.1 0.3.2 0.4.0 0.5.0; do
+          for want in 0.1.0 0.2.0 0.2.1 0.3.0 0.3.1 0.3.2 0.4.0 0.5.0 0.5.1; do
             v=$(.github/scripts/release-notes.sh "v$want" CHANGELOG.md "$RUNNER_TEMP/notes-real.md")
             [ "$v" = "$want" ]
             [ -s "$RUNNER_TEMP/notes-real.md" ]
@@ -351,6 +351,17 @@ jobs:
             fi
             [ ! -e "$RUNNER_TEMP/nf.md" ] || { echo "release-notes.sh wrote notes for '$t'"; exit 1; }
           done
+          # CRs: a CRLF file still matches its headings, and every CR goes,
+          # mid-line ones too.
+          printf '## 0.3.0\r\n\r\nmid\rline\r\n\r\n## 0.2.0\r\n' > "$RUNNER_TEMP/demo/crlf.md"
+          $rn v0.3.0 "$RUNNER_TEMP/demo/crlf.md" "$RUNNER_TEMP/n3.md" > /dev/null
+          [ "$(cat "$RUNNER_TEMP/n3.md")" = "midline" ]
+          # A relative name shaped like name=value is still read as the file
+          # (as an awk operand it would be an assignment, and awk would read stdin).
+          rn_abs="$PWD/$rn"
+          cp "$cl" "$RUNNER_TEMP/demo/x=y.md"
+          (cd "$RUNNER_TEMP/demo" && echo '## 0.1.1' | "$rn_abs" v0.1.1 x=y.md "$RUNNER_TEMP/n4.md" > /dev/null)
+          [ "$(cat "$RUNNER_TEMP/n4.md")" = "patch text" ]
       - name: ci-ok-state.sh on stub check-run replies
         # release.yml refuses a tag whose commit's newest ci-ok check run
         # (from GitHub Actions) isn't a success.
