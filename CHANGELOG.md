@@ -4,6 +4,7 @@
 
 ### Changed
 
+- **A setup has one Lockbox Store** (#36): every label's blob rests in it. The docs already spoke of "the store" and "the pending area" in the singular, but no rule said so, and #31's Terms allowed several ("A label's blob rests in one"). Set by the author on 2026-12-02. `SETUP.md` step 6 and `DESIGN.md`'s Terms.
 - **One term for each thing** (#31): `DESIGN.md` gains a Terms section, the one place these docs' terms are defined. There are two stores, each always named: the Lockbox Store (the store a setup chose and checked; "the store" means only this one) and the platform's Secure Credentials Store, which the Lockbox never puts a protected credential in or reads one from. The label's slot is the only slot; the pending area holds pending items; the app's own storage is never a store. "Real store" is retired. The README, SETUP, SKILL, STORES, STORE-TEST and DESIGN's "Why not a built-in vault?" use these terms where they had "the platform's store", "the platform's credential store", "real store" or "label slot", and ROTATION names the write and the label's slot in the Lockbox Store; the rule against test data now names the Lockbox Store and live credentials, where it said "live credential store"; the README and SKILL point to the Terms; and INSTALL-windows says "the Microsoft Store" where it said "the Store". Set by the author on 2026-12-02, from muse-dev's proposal (its "pending deposit" became "pending item", the name 0.5.0 already used).
 
 ## 0.5.1 — 2026-12-02 — what belongs in the Lockbox, and how a fetch reaches the Lockbox Store
