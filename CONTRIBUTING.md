@@ -46,7 +46,7 @@ From the repository root:
 
 ```bash
 ./test/run-test.sh        # interop and refusal tests; ends ALL INTEROP CHECKS PASSED
-shellcheck *.sh test/*.sh
+shellcheck *.sh test/*.sh .github/scripts/*.sh
 pipx run ruff==0.17.6 check . .github/scripts/md-links.py
 # every script executable in git, as CI checks first (prints nothing when right):
 git ls-files -s | awk '$1 != "100755" && $4 ~ /(\.sh|\.py)$/ { print $4 }'

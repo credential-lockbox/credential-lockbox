@@ -13,7 +13,9 @@ fi
 file=$1
 name=$2
 
-# tr strips CR so a CRLF checkout still matches the markers.
+# tr strips CR so a CRLF checkout still matches the markers. This awk reads to
+# the end: an early `exit` would let tr die of SIGPIPE, which pipefail reports
+# as a failure (see changelog-section.sh).
 out=$(tr -d '\r' <"$file" | awk -v s="<!-- $name:start -->" -v e="<!-- $name:end -->" '
   $0 == s { if (found) dup = 1; found = 1; inb = 1; next }
   $0 == e { if (inb) closed = 1; inb = 0; next }
