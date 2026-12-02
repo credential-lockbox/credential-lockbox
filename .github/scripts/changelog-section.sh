@@ -13,12 +13,16 @@ fi
 file=$1
 version=$2
 
-body=$(tr -d '\r' <"$file" | awk -v h="## $version" '
+# awk reads the file itself: in a `tr | awk` pipe, awk's early exit at the
+# next heading could kill tr with SIGPIPE, and pipefail then failed the run
+# as if the heading were missing (a CI flake).
+body=$(awk -v h="## $version" '
+  { sub(/\r$/, "") }
   insec && /^## / { exit }
   insec { print; next }
   $0 == h || index($0, h " ") == 1 { insec = 1; found = 1 }
   END { exit !found }
-') || { echo "changelog-section.sh: no '## $version' heading in $file" >&2; exit 1; }
+' "$file") || { echo "changelog-section.sh: no '## $version' heading in $file" >&2; exit 1; }
 
 # Trim leading and trailing blank lines.
 body=$(printf '%s\n' "$body" | sed -e '/./,$!d' | sed -e ':a' -e '/^\n*$/{$d;N;ba' -e '}')
