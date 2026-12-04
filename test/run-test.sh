@@ -567,6 +567,19 @@ env SHELLOPTS=xtrace HANDOFF_PRIVKEY="$TMPKEY" bash ../agent-setup.sh --check-se
 # --check reports (#66 F17).
 grep -qx 'PASS round trip: encrypted, then decrypted by consume.py: the 20-byte UTF-8 password came back unchanged, byte for byte' "$S/out" \
   || fail "--check-setup's round trip didn't say it compared the bytes: $(grep 'round trip' "$S/out")"
+# Each tool's PASS names the path PATH found it at, so the agent can compare
+# it with the record (SETUP step 7). Run as SETUP says, under a wrapper's own
+# env -i line, it passes with only PATH and HANDOFF_PRIVKEY set.
+env -i PATH="$PATH" HANDOFF_PRIVKEY="$TMPKEY" "$(command -v bash)" ../agent-setup.sh --check-setup >"$S/out" 2>"$S/err" \
+  || { cat "$S/out" "$S/err" >&2; fail "agent-setup.sh --check-setup failed under env -i with only PATH and HANDOFF_PRIVKEY"; }
+for t in age age-keygen python3; do
+  line=$(grep "^PASS $t: " "$S/out") || fail "--check-setup printed no PASS line for $t"
+  case "$line" in
+    *" ($(command -v "$t"))") ;;
+    *) fail "--check-setup's PASS line for $t doesn't end with its path ($(command -v "$t")): $line" ;;
+  esac
+done
+echo "ok (--check-setup names each tool's path, and passes under env -i)"
 # Bytes that differ FAIL (an od shim makes the expected bytes 00 11).
 mkdir -p "$S/odshim"; printf '#!/bin/sh\necho " 00 11"\n' >"$S/odshim/od"; chmod 755 "$S/odshim/od"
 rc=0; env PATH="$S/odshim:$PATH" HANDOFF_PRIVKEY="$TMPKEY" bash ../agent-setup.sh --check-setup >"$S/out" 2>/dev/null || rc=$?
