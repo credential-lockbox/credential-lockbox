@@ -693,7 +693,7 @@ check_setup() {
        && { [ "${BASH_REMATCH[1]}" -gt 3 ] || { [ "${BASH_REMATCH[1]}" -eq 3 ] && [ "${BASH_REMATCH[2]}" -ge 7 ]; }; }; then
       cs_out PASS python3 "$v ($(shown "$p"))"; have_py=1
     else
-      cs_out FAIL python3 "Python 3.7 or newer is required; found ${v:-no version output}"
+      cs_out FAIL python3 "Python 3.7 or newer is required; found ${v:-no version output} at $(shown "$p")"
     fi
   else
     cs_out FAIL python3 "not found on PATH; consume.py needs Python 3.7 or newer"
