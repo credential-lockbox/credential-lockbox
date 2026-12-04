@@ -4,6 +4,7 @@
 
 ### Added
 
+- **Choosing a store** (#41): `STORES.md` opens the store choice with a table of the stores tested on Muse, strongest first, with how much each takes before the first credential (Easy, Medium, Harder) and whether the app's Save can use it. The two rank-1 stores, Upstash and an S3 front end, are the strongest; Dropbox or Google Drive is the easiest start, with the platform's ordinary Connect flow. The choice stays the user's, the store checklist still runs before the first blob, and the ranks don't change. With the app, Dropbox and Google Drive keep the labels' slots folder and the pending folder under one parent folder of their own (for example `Muse-Lockbox/`). Suggested by the author, by way of muse-dev (2026-12-03); `STORES.md`, "Choosing a store" and "Save from the app", and `SETUP.md` step 6 and "The app as the user's side", item 10.
 - **What to expect while your Muse sets up** (#39): a first setup can take about twenty minutes before your Muse's first full reply, and the platform asks you to approve each new site your Muse reaches (github.com, more than once, and package sources such as nodesource.com), sometimes without saying which tool a prompt is for. That is the platform, not the Lockbox misbehaving. Your Muse tells you this before step 1, and the README says it beside the setup prompt. From Muse's cold install test on 2026-12-04; `SETUP.md`, "What to expect while your Muse sets up", and the README's "Prompts for your Muse".
 
 ### Changed
