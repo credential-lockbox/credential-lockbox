@@ -4,7 +4,7 @@
 
 ### Added
 
-- **What to expect while your Muse sets up** (#39): a first setup can take about twenty minutes before your Muse's first full reply, and Muse asks you to approve each new site it reaches (github.com, more than once, and package sources such as nodesource.com), sometimes without saying which tool a prompt is for. That is the platform, not the Lockbox misbehaving. Your Muse tells you this before step 1, and the README says it beside the setup prompt. From Muse's cold install test on 2026-12-04; `SETUP.md`, "What to expect while your Muse sets up", and the README's "Prompts for your Muse".
+- **What to expect while your Muse sets up** (#39): a first setup can take about twenty minutes before your Muse's first full reply, and the platform asks you to approve each new site your Muse reaches (github.com, more than once, and package sources such as nodesource.com), sometimes without saying which tool a prompt is for. That is the platform, not the Lockbox misbehaving. Your Muse tells you this before step 1, and the README says it beside the setup prompt. From Muse's cold install test on 2026-12-04; `SETUP.md`, "What to expect while your Muse sets up", and the README's "Prompts for your Muse".
 
 ### Changed
 
