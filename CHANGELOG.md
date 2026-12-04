@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- **What to expect while your Muse sets up** (#39): a first setup can take about twenty minutes before your Muse's first full reply, and the platform asks you to approve each new site your Muse reaches (github.com, more than once, and package sources such as nodesource.com), sometimes without saying which tool a prompt is for. That is the platform, not the Lockbox misbehaving. Your Muse tells you this before step 1, and the README says it beside the setup prompt. From Muse's cold install test on 2026-12-04; `SETUP.md`, "What to expect while your Muse sets up", and the README's "Prompts for your Muse".
+
 ### Changed
 
 - **`age` is installed where it stays, and checked where the wrappers run** (#40): your Muse installs `age` from a package manager or a checked release binary, in a directory kept for installed tools (on Muse, `~/.local/bin`, since only the home directory persists there), never in a build, checkout or scratch folder, where one cleanup would stop every label from decrypting at once. `agent-setup.sh --check-setup`'s `PASS` lines for `age`, `age-keygen` and `python3` now name the path each was found at, and SETUP step 7 runs that check under each wrapper's `PATH` (with its key) when the wrapper is written and after any change to that `PATH`. The check at the start of each session also confirms that each recorded `PATH` still finds the three tools at their recorded paths, and anything that checks the setup unattended reports a missing `age` as a failure. An existing setup needs no change: one whose `age` sits in a scratch folder moves it as a mechanism change, with your approval. `consume.py` is unchanged and still finds `age` on its `PATH`. From Muse's audit of 2026-12-04, answered item by item with the author's approval before this pull request; `SETUP.md` steps 1 and 7.
