@@ -29,8 +29,9 @@
 #                                       and exits 1)
 #   agent-setup.sh --check-setup        run age, age-keygen and consume.py (--check,
 #                                       then a run with a program) on a throwaway
-#                                       identity; prints PASS, INFO or FAIL lines,
-#                                       exits 1 on a FAIL
+#                                       identity; prints PASS, INFO or FAIL lines
+#                                       (a tool's PASS names the path PATH found
+#                                       it at), exits 1 on a FAIL
 # Exit codes: 0 done (or, for --rotate during a rotation, shown), 1 refused
 # or failed (the reason on stderr), 2 a usage error.
 #
@@ -668,7 +669,7 @@ check_setup() {
 
   if p=$(command -v age 2>/dev/null) && [ -n "$p" ]; then
     if v=$(env -i PATH="${PATH-}" age --version </dev/null 2>/dev/null | head -n 1) && [ -n "$v" ]; then
-      cs_out PASS age "$v"; have_age=1
+      cs_out PASS age "$v ($(shown "$p"))"; have_age=1
     else
       cs_out FAIL age "found at $(shown "$p"), but 'age --version' did not run; reinstall age (README.md, Installing age)"
     fi
@@ -678,7 +679,7 @@ check_setup() {
   if p=$(command -v age-keygen 2>/dev/null) && [ -n "$p" ]; then
     if env -i PATH="${PATH-}" age-keygen -o "$newd/id.txt" </dev/null >/dev/null 2>&1 && [ -s "$newd/id.txt" ]; then
       v=$(env -i PATH="${PATH-}" age-keygen --version </dev/null 2>/dev/null | head -n 1)
-      cs_out PASS age-keygen "${v:-made a throwaway identity}"; have_keygen=1
+      cs_out PASS age-keygen "${v:-made a throwaway identity} ($(shown "$p"))"; have_keygen=1
     else
       cs_out FAIL age-keygen "found at $(shown "$p"), but it did not make an identity; reinstall age"
     fi
@@ -686,11 +687,11 @@ check_setup() {
     cs_out FAIL age-keygen "not found on PATH; install age (README.md, Installing age) $(path_was)"
   fi
   # python3 3.7 or newer: consume.py needs it.
-  if command -v python3 >/dev/null 2>&1; then
+  if p=$(command -v python3 2>/dev/null) && [ -n "$p" ]; then
     v=$(python3 -c 'import sys; print("%d.%d.%d" % sys.version_info[:3])' </dev/null 2>/dev/null) || v=
     if [[ "$v" =~ ^([0-9]+)\.([0-9]+) ]] \
        && { [ "${BASH_REMATCH[1]}" -gt 3 ] || { [ "${BASH_REMATCH[1]}" -eq 3 ] && [ "${BASH_REMATCH[2]}" -ge 7 ]; }; }; then
-      cs_out PASS python3 "$v"; have_py=1
+      cs_out PASS python3 "$v ($(shown "$p"))"; have_py=1
     else
       cs_out FAIL python3 "Python 3.7 or newer is required; found ${v:-no version output}"
     fi
