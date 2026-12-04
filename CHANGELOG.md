@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- **What to expect while your Muse sets up** (#39): a first setup can take about twenty minutes before your Muse's first full reply, and Muse asks you to approve each new site it reaches (github.com, more than once, and package sources such as nodesource.com), sometimes without saying which tool a prompt is for. That is the platform, not the Lockbox misbehaving. Your Muse tells you this before step 1, and the README says it beside the setup prompt. From Muse's cold install test on 2026-12-04; `SETUP.md`, "What to expect while your Muse sets up", and the README's "Prompts for your Muse".
+
 ### Changed
 
 - **A setup has one Lockbox Store** (#36): every label's blob rests in it, and changing it is a mechanism change for every label; labels found in more than one store are a stop, and the user decides which stays. With one store, a custom-connection store leaves the app paste-only for every label. Set by the author on 2026-12-02, in `SETUP.md` step 6 and its Separation rule, `DESIGN.md`'s Terms and `STORES.md`'s ranks.

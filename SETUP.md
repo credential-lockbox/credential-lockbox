@@ -95,6 +95,16 @@ The user's side is their handoff script (`handoff.sh`, or `handoff.ps1` on Windo
 
 ## Steps
 
+### What to expect while your Muse sets up (on Muse)
+
+Before step 1, tell the user what follows, in your own words or these. Some of it happens before you read this file (the clone, for one), so the [README](README.md#prompts-for-your-muse) says it too, beside the setup prompt.
+
+> Setup is mostly your Muse working on its own machine, and it can take a while. In one observed first run, about twenty minutes passed before the first full reply, including a long stretch where the chat showed nothing but Muse working. That is normal: let it finish rather than sending the prompt again.
+>
+> Your Muse also needs network access as it works, and Muse asks you to approve it, one site at a time. Expect approval prompts for github.com (the clone, and the release your own script comes from; the same site may be asked about more than once, in slightly different words) and for package sources such as nodesource.com while it installs the tools it needs. The prompts don't always say which tool they're for. Where Muse offers "always allow" for a site, taking it for github.com cuts down the repeats.
+>
+> None of this is the Lockbox mechanism misbehaving: it's the platform checking each new destination the first time your Muse reaches for it, and it happens before the setup steps that involve you. Your own parts (downloading your script, running its check, comparing the recipient) take a few minutes in total.
+
 1. **Check prerequisites** on your own machine: `age` and `age-keygen` on `PATH` (the `age` package; [README](README.md#installing-age), “Installing age”). There's no minimum `age` version, since `consume.py` checks each blob's header itself ([`DESIGN.md`](DESIGN.md#choosing-the-suite), “Choosing the suite”), but use the current release where you can choose, and recommend it to the user. Python 3.7 or later for `consume.py`. Nothing needs OpenSSL. A directory for the private key (default `~/.config/handoff/`, created mode `0700` by the setup script), on a filesystem with hard links (any Linux or macOS native one; not FAT or exFAT, nor some network mounts), since `agent-setup.sh` links each new key into place. The identity file itself must end up mode `0600`, owned by your account, readable by no one else, in a directory owned by your account (or root) that no group or other can write to (`agent-setup.sh` makes it `0700`). `consume.py` and `agent-setup.sh` (`--check-setup`, `--rotate`, `--retire`, and setup into an existing directory) refuse any other key directory, through a symlink to it too, and the sticky bit is no exception; `--fingerprint` and `--public-key` don't check it.
    Two environment variables set the key's location; leave both unset to use the default (`agent-setup.sh`'s key modes, `--fingerprint`, `--public-key`, `--rotate` and `--retire`, and `consume.py`, refuse `HANDOFF_KEY_DIR` without `HANDOFF_PRIVKEY`, and `--check-setup` gives it a `FAIL identity` line):
    - `HANDOFF_KEY_DIR` — where `agent-setup.sh` generates a **new** key (`$HANDOFF_KEY_DIR/handoff-identity.txt`).
