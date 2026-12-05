@@ -404,13 +404,15 @@ jobs:
           # A re-run on the newest release's own tag passes here (the
           # release-exists check refuses it later).
           expect 0 v0.5.1 "$live"
-          for t in v0.5.0 v0.3.0 v0.2.1 v0.1.0 v0.06.0; do expect 1 "$t" "$live v0.6.0"; done
+          for t in v0.5.0 v0.3.0 v0.2.1 v0.1.0; do expect 1 "$t" "$live v0.6.0"; done
+          # A name with a leading zero is no release name (v0.5.01 would tie v0.5.1).
+          expect 0 v0.6.0 "$live v0.06.1"
           expect 0 v0.1.0 ""
           expect 0 v0.10.0 "v0.9.0"
           expect 1 v0.9.0 "v0.10.0"
           # Only vX.Y.Z names count.
           expect 0 v0.6.0 "credential-lockbox-v9.0.0 v9.0.0-rc1 v0.5.1"
-          for t in 0.6.0 v0.6 v0.6.0-rc1 "" "$(printf 'v0.6.0\nx')"; do expect 2 "$t" "$live"; done
+          for t in 0.6.0 v0.6 v0.6.0-rc1 v0.06.0 "" "$(printf 'v0.6.0\nx')"; do expect 2 "$t" "$live"; done
       - name: The install pages' verify markers are enforced (a missing or unclosed pair fails)
         run: |
           fence=$(printf "\140\140\140sh")

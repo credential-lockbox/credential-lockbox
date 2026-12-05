@@ -20,8 +20,9 @@ name: Release
 #     publishes.
 # A dry run on a branch has no tag, so it skips the checks that need one (the
 # tagged commit is on main and passed CI; the CHANGELOG heading) and builds
-# the assets only. Publishing also needs a version newer than every
-# published release. Two tag rulesets cover v* and *-v* tags: "release tag
+# the assets only. When publishing, this file also refuses a version that
+# isn't newer than every published release (a tag on an older commit runs
+# that commit's copy of this file, without the check). Two tag rulesets cover v* and *-v* tags: "release tag
 # creation" lets only a repository admin or the Dev bot app
 # (cmeans-claude-dev) create one, and "release tags" lets only a repository
 # admin move or delete one. (Before the move from cmeans/muse-field-kit, its
@@ -126,8 +127,8 @@ jobs:
           # cmeans/muse-field-kit), and the Dev bot may create a tag: a tag
           # for an older version would publish today's scripts under old
           # notes. Older releases get no backports (SECURITY.md). Releases,
-          # not tags: a stray tag with no release blocks nothing. A failed
-          # listing stops the run. A dry run on an older tag still builds.
+          # not tags: a stray tag with no release blocks no later release.
+          # A failed listing stops the run. A dry run on an older tag still builds.
           if [ "$PUBLISH" = true ]; then
             released=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | select(.draft | not) | .tag_name')
             if ! printf '%s\n' "$released" | .github/scripts/newer-than-releases.sh "$TAG"; then
