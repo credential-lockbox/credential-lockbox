@@ -20,8 +20,12 @@ name: Release
 #     publishes.
 # A dry run on a branch has no tag, so it skips the checks that need one (the
 # tagged commit is on main and passed CI; the CHANGELOG heading) and builds
-# the assets only. The repository's "release tags" ruleset lets only a
-# repository admin create, move or delete a v* or *-v* tag. (Before the move
+# the assets only. When publishing, this file also refuses a version that
+# isn't newer than every published release (a tag on an older commit runs
+# that commit's copy of this file, without the check). Two tag rulesets
+# cover v* and *-v* tags: "release tag creation" lets only a repository
+# admin or the Dev bot app (cmeans-claude-dev) create one, and "release
+# tags" lets only a repository admin move or delete one. (Before the move
 # from cmeans/muse-field-kit, its tags were KIT-vX.Y.Z, such as
 # credential-lockbox-v0.3.0; those stay in that repository.)
 
@@ -94,6 +98,7 @@ jobs:
         if: steps.decide.outputs.on_tag == 'true'
         env:
           TAG: ${{ github.ref_name }}
+          PUBLISH: ${{ steps.decide.outputs.publish }}
           GH_TOKEN: ${{ github.token }}
         run: |
           # The tagged commit must be on main.
@@ -116,6 +121,21 @@ jobs:
           # stdout is captured: an error message goes to the log, never into
           # $GITHUB_OUTPUT or the release title.
           version=$(.github/scripts/release-notes.sh "$TAG" CHANGELOG.md "$RUNNER_TEMP/notes/notes.md")
+          # When publishing, the version must be newer than every published
+          # release (the script is tested in CI). The CHANGELOG keeps headings
+          # for versions released elsewhere (0.1.0 to 0.3.0, from
+          # cmeans/muse-field-kit), and the Dev bot may create a tag: a tag
+          # for an older version would publish today's scripts under old
+          # notes. Older releases get no backports (SECURITY.md). Releases,
+          # not tags: a stray tag with no release blocks no later release.
+          # A failed listing stops the run. A dry run on an older tag still builds.
+          if [ "$PUBLISH" = true ]; then
+            released=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | select(.draft | not) | .tag_name')
+            if ! printf '%s\n' "$released" | .github/scripts/newer-than-releases.sh "$TAG"; then
+              echo "Not releasing $TAG; see CONTRIBUTING.md, Releases."
+              exit 1
+            fi
+          fi
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "release notes ($(wc -l < "$RUNNER_TEMP/notes/notes.md") lines):"
@@ -208,9 +228,9 @@ jobs:
           fi
 
       - name: Refuse if the tag no longer points at the built commit
-        # Between build and publish the tag could have been moved (only the
-        # maintainer can, under the ruleset); the release must be for the
-        # commit that was built and checked.
+        # Between build and publish the tag could have been moved (only a
+        # repository admin can, under the "release tags" ruleset); the
+        # release must be for the commit that was built and checked.
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ needs.build.outputs.tag }}
