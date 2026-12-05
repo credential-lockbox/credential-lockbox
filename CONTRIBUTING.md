@@ -73,12 +73,14 @@ For the first release in this repository, first run Release as a dry run on `mai
 2. Wait for `ci-ok` to pass on that merge commit on `main`.
 3. Tag it and push the tag: `git tag vX.Y.Z <commit>`, then `git push origin vX.Y.Z`.
 
-`release.yml` then checks that the commit is on `main`, that its `ci-ok` passed and that the CHANGELOG has the heading, builds and attests the assets, and publishes the release. If it refuses because of `ci-ok` (`missing` or `pending` while CI on that commit is still running, since `ci-ok` starts only after the other jobs), open the commit's CI run in Actions and wait for it to finish. Then:
+`release.yml` then checks that the commit is on `main`, that its `ci-ok` passed, that the CHANGELOG has the heading and that the version is newer than every other `vX.Y.Z` tag here (older releases get no backports, and the CHANGELOG keeps headings for 0.1.0 to 0.3.0, released elsewhere), builds and attests the assets, and publishes the release. If it refuses because of `ci-ok` (`missing` or `pending` while CI on that commit is still running, since `ci-ok` starts only after the other jobs), open the commit's CI run in Actions and wait for it to finish. Then:
 
 - **CI passed** (or a job failed on a flake, and re-running the failed jobs made it pass): run Release again on the tag (Actions, Release, "Run workflow" on the tag, `dry_run` false).
 - **CI failed for real, or never ran on that commit:** delete the tag (`git push --delete origin vX.Y.Z`), so no setup picks a version that has no release; fix `main`; and release the fix under a new version.
 
 If it refuses over the CHANGELOG heading (no `## X.Y.Z` section) or the tag's form (anything but `vX.Y.Z`): delete the tag (`git push --delete origin vX.Y.Z`), fix [`CHANGELOG.md`](CHANGELOG.md) on `main` by PR, wait for `ci-ok` on the merge, and tag again.
+
+If it refuses because the version isn't newer than the newest release tag: delete the tag (`git push --delete origin vX.Y.Z`) and tag the next version instead.
 
 If it refuses over the tag itself (it checks the tag before attesting and again right before creating the release):
 
