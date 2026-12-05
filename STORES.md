@@ -23,6 +23,21 @@ Three properties don't disqualify a store, but change what a rotation leaves beh
 
 A stock Muse has no off-disk store until the user connects one: its memory files and workspace are on its VM's disk, beside the key. With nothing connected, the honest answer is the one at the end of this section: don't adopt the pattern yet. These stores were each tested end to end on Muse on 2026-11-14 with a dummy blob (stage, unattended fetch into `consume.py --check`, replace, delete, history, nothing left on disk); in every one the blob reached `consume.py` without passing through Muse's context. Those tests used a 0.1.0 blob of about 350 characters. **Tested on Muse (2026-11-17):** the same stores again with 0.2.0 dummy blobs of 400, 2,700, 8,000 and 64,000 characters (a password-sized payload, a GitHub App's private key, and two larger sizes), each staged unattended, fetched unattended, replaced, and checked byte for byte with `consume.py --check`. Every store passed every size, so no store limited the blob: each carried 64,000 characters, close to the 65,536 that `consume.py` accepts ([`README.md`](README.md#limits), “Limits”). The history and delete columns in the second table below come from that run where it re-checked them, and from 2026-11-14 where it didn't. **Tested on Muse (2026-11-20):** Amazon S3 behind a small bearer-token front end, with the same four sizes, replace, delete and a fetch after the delete; it passed every size, and its connection asked for one approval (below).
 
+### Which store to start with
+
+The choice is the user's. This table is the way in: the stores tested on Muse, strongest first, and a file store for agents elsewhere (the rank in the next table), with how much each takes before the first credential and whether the app's Save can use it. The two rank-1 stores are the strongest. If the user wants the easiest start, Dropbox or Google Drive gets them going with the platform's ordinary Connect flow, with no connection to register. Their ranks are for an account used for the blobs alone: connected to the user's everyday account, the connection reaches everything in it, and the user is told and the choice recorded ("Reach" above). Whichever they choose, the store checklist ([`SETUP.md`](SETUP.md) step 6) runs before the first blob goes in.
+
+| Rank | Store | Getting started | Save from the app | Note |
+|---|---|---|---|---|
+| 1 | A dedicated Redis database (Upstash) | Medium | No (paste only) | A custom connection to register first. |
+| 1 | A dedicated S3 bucket behind a bearer-token front end | Harder | No (paste only) | Your own AWS deployment before the first credential. |
+| 2 | Dropbox | Easy | With an app build that supports it (none yet) | The ordinary Connect flow. A delete is soft. It reaches the whole account unless the account is used for the blobs alone. |
+| 3 | Google Drive | Easy | With an app build that supports it (none yet) | The ordinary Connect flow. It meets R1 only partly (an upload goes from a copy on the key's disk). It reaches the whole Drive unless the account is used for the blobs alone. |
+| 3 | Notion | Easy, but not suggested | With an app build that supports it (none yet) | Usually your notes workspace. A delete is soft, a deleted page can still be fetched by id, and a replaced blob stays readable. |
+| — | A file store on a separate volume | Medium | No (paste only) | Not on Muse. No connection to make, but the agent's host needs a second volume, separate from the key's, that you look after. |
+
+"With an app build that supports it": Save works only with a build that writes each blob straight to the store's pending area ([`SETUP.md`](SETUP.md), "The app as the user's side", item 8); builds up to `proto-wizard-1.9.1` don't, so today every store is paste-only.
+
 How each tested store meets the requirements:
 
 | Store | R1 separation | R2 by label | R3 private | R4 no stored secret | R5 ciphertext-only path | R6 checkable | Rank |
@@ -96,6 +111,8 @@ With the credential-lockbox-muse app as the user's side, its Save writes each bl
 - **Dropbox:** the connector's upload was reported as create-or-replace (Muse, 2026-11-26); a Save never reuses a name, since each has a fresh deposit id, and items are addressed by Dropbox's stable `id:`. Its listing gives the server's modification time (`server_modified`, never the writer-set `client_modified`), which is a pending item's arrival time only because nothing modifies one (a replace would reset it, and with it the expiry). A delete is soft (Deleted files). It reaches the whole account unless the account is used for the blobs alone, and the user is told.
 - **Google Drive:** a create always makes a new file, even beside one with the same name, so items are addressed by file id; a listing gives a true `createdTime`. It meets R1 only partly (an upload goes from a file). It reaches the whole Drive unless the account is used for the blobs alone, and the user is told.
 - **Notion:** the pending area is a database of its own, a create always makes a new page (addressed by page id), and a query gives `created_time`. A delete is soft: a deleted item stays in Trash, still fetchable by id. It reaches the whole workspace unless the workspace is used for the blobs alone, and the user is told.
+
+On Dropbox and Google Drive, a new setup keeps both folders under one parent folder of their own (for example `Muse-Lockbox/`, holding the labels' slots folder and the pending folder side by side), so the account's top level gains one folder, not two; the pending folder stays beside the slots folder, never inside it. An existing slots folder stays where it is: moving it changes every label's recorded fetch, a mechanism change.
 
 ## Approving a connection: Allow or Allow Always
 
