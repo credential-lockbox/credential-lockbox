@@ -20,8 +20,10 @@ name: Release
 #     publishes.
 # A dry run on a branch has no tag, so it skips the checks that need one (the
 # tagged commit is on main and passed CI; the CHANGELOG heading) and builds
-# the assets only. The repository's "release tags" ruleset lets only a
-# repository admin create, move or delete a v* or *-v* tag. (Before the move
+# the assets only. Two tag rulesets cover v* and *-v* tags: "release tag
+# creation" lets only a repository admin or the Dev bot app (cmeans-claude-dev)
+# create one, and "release tags" lets only a repository admin move or delete
+# one. (Before the move
 # from cmeans/muse-field-kit, its tags were KIT-vX.Y.Z, such as
 # credential-lockbox-v0.3.0; those stay in that repository.)
 

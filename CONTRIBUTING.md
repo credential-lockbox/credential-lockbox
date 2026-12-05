@@ -65,7 +65,7 @@ The suite needs only what the scripts need: `bash`, `python3` 3.7 or later, the 
 
 ## Releases
 
-Releases are tagged `vX.Y.Z`. Before the move here, releases were made in cmeans/muse-field-kit, as `credential-lockbox-v0.3.0`, and before the rename as `encrypted-credential-handoff-v0.2.1`, `v0.2.0` and `v0.1.0`. Those tags and releases stay there. Only a repository admin can create, move or delete a release tag (the repository's "release tags" ruleset). To release:
+Releases are tagged `vX.Y.Z`. Before the move here, releases were made in cmeans/muse-field-kit, as `credential-lockbox-v0.3.0`, and before the rename as `encrypted-credential-handoff-v0.2.1`, `v0.2.0` and `v0.1.0`. Those tags and releases stay there. A release tag can be created only by a repository admin or the Dev bot app, `cmeans-claude-dev` (the "release tag creation" ruleset), and moved or deleted only by a repository admin (the "release tags" ruleset). So the steps below that delete or move a tag are the maintainer's. To release:
 
 For the first release in this repository, first run Release as a dry run on `main` (Actions, Release, "Run workflow" on `main`, `dry_run` true): it builds and checks the assets here before any tag exists.
 
