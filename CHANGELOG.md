@@ -20,7 +20,7 @@
 
 ### Security
 
-- **Who can create a release tag, and which ones publish** (#42): since 2026-12-05 the author's Dev bot (the `cmeans-claude-dev` app) may create a release tag, as a repository admin may, and only an admin may move or delete one. A release is still published only for a tag on a commit on `main` whose CI passed, with a CHANGELOG section for its version, and Release now also refuses a version that isn't newer than every release tag already here. So no tag can publish today's scripts under an older version's notes, such as 0.1.0 to 0.3.0, whose headings stay in this CHANGELOG but which were released from cmeans/muse-field-kit. `CONTRIBUTING.md`, "Releases", and `release.yml`.
+- **Who can create a release tag, and which ones publish** (#42): since 2026-12-05 the author's Dev bot (the `cmeans-claude-dev` app) may create a release tag, as a repository admin may, and only an admin may move or delete one. A release is still published only for a tag on a commit on `main` whose CI passed, with a CHANGELOG section for its version, and Release now also refuses to publish a version that isn't newer than every release already published. So no tag can publish today's scripts under an older version's notes, such as 0.1.0 to 0.3.0, whose headings stay in this CHANGELOG but which were released from cmeans/muse-field-kit. `CONTRIBUTING.md`, "Releases", and `release.yml`.
 
 ## 0.5.1 — 2026-12-02 — what belongs in the Lockbox, and how a fetch reaches the Lockbox Store
 

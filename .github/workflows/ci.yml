@@ -389,6 +389,28 @@ jobs:
           expect 1 failure "$bad, $ok"
           expect 1 "pending (in_progress)" "$ok, $wip"
           expect 0 success "$ok, $other"
+      - name: newer-than-releases.sh on synthetic release lists
+        # release.yml refuses to publish a version that isn't newer than every
+        # published release (older releases get no backports).
+        run: |
+          s=.github/scripts/newer-than-releases.sh
+          live='v0.5.1 v0.5.0 v0.4.0 v0.3.2 v0.3.1'
+          expect() {  # WANT_RC TAG RELEASES
+            local rc=0
+            tr ' ' '\n' <<<"$3" | $s "$2" 2>/dev/null || rc=$?
+            [ "$rc" = "$1" ] || { echo "$2 against [$3]: exit $rc, want $1"; exit 1; }
+          }
+          for t in v0.6.0 v0.5.2 v1.0.0 v0.10.0; do expect 0 "$t" "$live"; done
+          # A re-run on the newest release's own tag passes here (the
+          # release-exists check refuses it later).
+          expect 0 v0.5.1 "$live"
+          for t in v0.5.0 v0.3.0 v0.2.1 v0.1.0 v0.06.0; do expect 1 "$t" "$live v0.6.0"; done
+          expect 0 v0.1.0 ""
+          expect 0 v0.10.0 "v0.9.0"
+          expect 1 v0.9.0 "v0.10.0"
+          # Only vX.Y.Z names count.
+          expect 0 v0.6.0 "credential-lockbox-v9.0.0 v9.0.0-rc1 v0.5.1"
+          for t in 0.6.0 v0.6 v0.6.0-rc1 "" "$(printf 'v0.6.0\nx')"; do expect 2 "$t" "$live"; done
       - name: The install pages' verify markers are enforced (a missing or unclosed pair fails)
         run: |
           fence=$(printf "\140\140\140sh")
