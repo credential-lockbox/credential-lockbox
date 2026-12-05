@@ -16,6 +16,7 @@
 
 ### Fixed
 
+- **The app's Saved-copy check covers the newest 100 items, not 20** (#21): before staging a blob made in the app, the Muse's `listSaved` call now passes `limit: 100`, the most the app returns; without it the app lists only the newest 20 Saved items, so an older Saved copy of the same blob went unseen. If all 100 come back without a match, the Muse tells the user, and records, that older Saved items weren't checked. `SETUP.md`, "The app as the user's side", item 7.
 - **A shipped connector's fetch and write need no proxy or CA-bundle variables** (#35): `SETUP.md` step 7 said any store reached through a proxy needs the fetch's proxy variables, and `ROTATION.md` step 4 had the rewrap wrapper's `fetch()` keep them, but on Dropbox, Google Drive and Notion the fetch and `store-blob` call the connector's tool, which authenticates itself and ignores the proxy settings in its environment, so their `env -i` line needs only `PATH`; the proxy and CA-bundle variables are for a fetch or write program that makes its own requests through a proxy (a custom connection's, or one with its own credential) (observed by Muse on Dropbox for a write, a fetch and a delete, and on Drive and Notion for reads, 2026-12-02; Drive and Notion writes inferred, not run). A fetch or write program recorded with those variables works as recorded; dropping them is a mechanism change, worth making only when its line next changes. #34 fixed the same for item 10's pending programs.
 
 ## 0.5.1 — 2026-12-02 — what belongs in the Lockbox, and how a fetch reaches the Lockbox Store
