@@ -197,6 +197,17 @@ pq() {
     *) printf '%s' "$1" ;;
   esac
 }
+# Whether an argument starts with a typographic dash (U+2010-2015, such as
+# an em dash, or the minus sign U+2212) where -- was meant, as a word
+# processor or chat may turn --yes into —yes (issue #15 item 9). In C, by
+# bytes.
+tdash() {
+  ( LC_ALL=C
+    case "$1" in
+      $'\xe2\x80'[$'\x90'-$'\x95']*|$'\xe2\x88\x92'*) exit 0 ;;
+    esac
+    exit 1 )
+}
 by_hand_note="by hand: its path has a hidden or control character, so no command to paste is printed (LC_ALL=C ls -b shows such a name; where ls has no -b, as on BusyBox, printf '%s\0' * | od -c shows the bytes)"
 
 # The PATH age-keygen is looked for on, in the words of consume.py's
@@ -839,11 +850,11 @@ password: $pwn bytes"
       elif [ -n "${HOME-}" ] && [ -z "${HANDOFF_KEY_DIR-}" ] && [ "$k" = "$(default_dir)/handoff-identity.txt" ]; then
         # (With HANDOFF_KEY_DIR set, plain setup would make its key there: the
         # next branch names the directory.)
-        cs_out INFO identity "no key at $(shown "$k") yet; agent-setup.sh with no argument makes it"; who=setup
+        cs_out INFO identity "no key at $(shown "$k") yet; ./agent-setup.sh with no argument makes it"; who=setup
       else
         # pq, not qp: a command to paste (has_ctl already ruled out a
         # path sq refuses, above).
-        cs_out INFO identity "no key at $(shown "$k") yet; HANDOFF_KEY_DIR=$(pq "$kd") agent-setup.sh makes it"; who=setup
+        cs_out INFO identity "no key at $(shown "$k") yet; HANDOFF_KEY_DIR=$(pq "$kd") ./agent-setup.sh makes it"; who=setup
       fi
     elif kmsg=$(key_dir_unsafe_msg "$(dirname -- "$k")"); then
       # consume.py refuses such a directory: every wrapper would fail.
@@ -896,10 +907,39 @@ case "${1-}" in
           case "$a" in
             (--yes) if [ -n "$yes" ]; then why="--yes given twice"; else why="--yes goes right after --retire, before KEY"; fi; break ;;
             (--yes=*|--[Yy][Ee][Ss]|--[Yy]|--[Yy][Ee]|-[Yy]|-[Yy][Ee]|-[Yy][Ee][Ss]|[Yy]|[Yy][Ee]|[Yy][Ee][Ss])
-              # With --yes given, not called a misspelling of it (as with one argument).
-              if [ -n "$yes" ]; then why="$a isn't a KEY"; else why="the confirmation is spelled --yes, right after --retire"; fi; break ;;
+              # With --yes given, not called a misspelling of it (as with
+              # one argument): where the KEY goes it isn't a KEY, and after
+              # the KEY it's an extra argument (issue #15 item 9).
+              if [ -z "$yes" ]; then why="the confirmation is spelled --yes, right after --retire"
+              elif [ "$a" = "$1" ]; then why="$a isn't a KEY"
+              else why="$(shown "$a") is an extra argument: --yes is already given, and there's one KEY at most"; fi
+              break ;;
           esac
         done
+      fi
+      # Otherwise name the first argument that explains it (issue #15 item
+      # 9): a typographic dash, an option the mode doesn't take, or else one
+      # argument too many.
+      if [ -z "$why" ]; then
+        for a in "$@"; do
+          if tdash "$a"; then
+            why="$(shown "$a") starts with a typographic dash: an option starts with two plain hyphens (--)"; break
+          fi
+          case "$a" in
+            (--fingerprint|--public-key|--rotate|--retire|--check-setup)
+              why="one mode at a time; $a isn't a KEY"; break ;;
+            (--*)
+              if [ "$mode" = --retire ]; then
+                why="$(shown "$a") isn't an option of --retire; its one option is the confirmation --yes"
+              else
+                why="$(shown "$a") isn't an option of $mode, which takes none"
+              fi
+              break ;;
+          esac
+        done
+      fi
+      if [ -z "$why" ]; then
+        if [ "$mode" = --public-key ]; then why="takes no KEY"; else why="one KEY at most"; fi
       fi
       if [ -n "$why" ]; then
         echo "usage: agent-setup.sh $syntax ($why)" >&2
@@ -912,6 +952,12 @@ case "${1-}" in
     key_given=$#
     if [ $# -eq 1 ] && [ -z "$1" ]; then
       echo "agent-setup.sh: $mode was given an empty KEY" >&2; exit 2
+    fi
+    # A KEY that starts with a typographic dash is a mistyped option (—yes);
+    # a key file named so is still reachable as ./—yes.
+    if [ $# -eq 1 ] && tdash "$1"; then
+      echo "usage: agent-setup.sh $syntax ($(shown "$1") starts with a typographic dash: an option starts with two plain hyphens (--); for a KEY of that name, write ./$(shown "$1"))" >&2
+      exit 2
     fi
     case "${1-}" in
       (--yes)
@@ -968,6 +1014,17 @@ case "${1-}" in
     # to generating a key.
     usage
     if [ "$1" = "--help" ] || [ "$1" = "-h" ]; then exit 0; fi
+    # Say why when it's clear (issue #15 item 9): the mode given after
+    # something else (--yes --retire), or a typographic dash.
+    for a in "$@"; do
+      case "$a" in
+        (--fingerprint|--public-key|--rotate|--retire|--check-setup)
+          echo "agent-setup.sh: the mode comes first ($a), before anything else" >&2; exit 2 ;;
+      esac
+    done
+    if tdash "$1"; then
+      echo "agent-setup.sh: $(shown "$1") starts with a typographic dash: an option starts with two plain hyphens (--)" >&2
+    fi
     exit 2
     ;;
 esac
@@ -1166,7 +1223,7 @@ case "$mode" in
     # up before the confirmation, not after it.
     if [ -z "$yes" ]; then
       echo "agent-setup.sh: --retire deletes the previous key $(qp "$prev") (recipient $prev_rcpt), and a blob still made for it never opens again; it was not deleted." >&2
-      echo "Run agent-setup.sh --retire --yes (with the same KEY or HANDOFF_PRIVKEY) only once ROTATION.md step 5's last pass is recorded: every label in your setup record probed ok with the current key, or written off by the user in a direct conversational turn, and no blob stored since that pass began (ROTATION.md step 5). In a compromise response your notes record (the user's go-ahead, given directly), run it at Compromise step 2 or 4." >&2
+      echo "Run ./agent-setup.sh --retire --yes (with the same KEY or HANDOFF_PRIVKEY) only once ROTATION.md step 5's last pass is recorded: every label in your setup record probed ok with the current key, or written off by the user in a direct conversational turn, and no blob stored since that pass began (ROTATION.md step 5). In a compromise response your notes record (the user's go-ahead, given directly), run it at Compromise step 2 or 4." >&2
       exit 1
     fi
     # Not atomic with the hard-link check above: an ln made in between (the lock is
@@ -1210,7 +1267,7 @@ PRIV="$KEY_DIR/handoff-identity.txt"
 if [ -e "$PRIV" ] || [ -L "$PRIV" ]; then  # a dangling symlink there too
   echo "refusing to overwrite existing key: $(shown "$PRIV")" >&2
   # pq, not %q (dash); setup refused a path sq won't quote, above.
-  echo "if a setup was cut short, this is its key: HANDOFF_PRIVKEY=$(pq "$PRIV") agent-setup.sh --public-key shows it; to replace it, see ROTATION.md" >&2
+  echo "if a setup was cut short, this is its key: HANDOFF_PRIVKEY=$(pq "$PRIV") ./agent-setup.sh --public-key shows it; to replace it, see ROTATION.md" >&2
   # --rotate sweeps only for a key it would rotate, and only if it would
   # rotate this one: HANDOFF_PRIVKEY names this key, or neither variable is
   # set and this is the default. Anything else: the user.
@@ -1302,7 +1359,7 @@ fi
 if [ ! "$PRIV" -ef "$new" ]; then
   # Linked, then the temporary copy went (the lock should prevent that):
   # the key at $PRIV may be this run's, or another run's.
-  echo "agent-setup.sh: linked the new key into place at $(shown "$PRIV"), but its temporary copy has gone (another run?): don't trust this run's recipient. Run HANDOFF_PRIVKEY=$(pq "$PRIV") agent-setup.sh --public-key to see the key that is there, and report it to the user." >&2
+  echo "agent-setup.sh: linked the new key into place at $(shown "$PRIV"), but its temporary copy has gone (another run?): don't trust this run's recipient. Run HANDOFF_PRIVKEY=$(pq "$PRIV") ./agent-setup.sh --public-key to see the key that is there, and report it to the user." >&2
   exit 1
 fi
 # The temporary name is a second hard link to the live key: removed at once,

@@ -625,15 +625,15 @@ echo "ok (--check-setup's byte check runs under LANG=$wl, whatever the caller's 
 # and a warning for a name no setup makes.
 nk="$S/nokey dir"
 env -u HANDOFF_PRIVKEY -u HANDOFF_KEY_DIR HOME="$S/nokey-home" bash ../agent-setup.sh --check-setup >"$S/out" 2>/dev/null || true
-grep -qF "INFO identity: no key at $S/nokey-home/.config/handoff/handoff-identity.txt yet; agent-setup.sh with no argument makes it" "$S/out" \
+grep -qF "INFO identity: no key at $S/nokey-home/.config/handoff/handoff-identity.txt yet; ./agent-setup.sh with no argument makes it" "$S/out" \
   || fail "--check-setup's no-key advice for the default path is wrong: $(grep identity "$S/out")"
 env HANDOFF_PRIVKEY="$nk/handoff-identity.txt" bash ../agent-setup.sh --check-setup >"$S/out" 2>/dev/null || true
-grep -qF "INFO identity: no key at $nk/handoff-identity.txt yet; HANDOFF_KEY_DIR='$nk' agent-setup.sh makes it" "$S/out" \
+grep -qF "INFO identity: no key at $nk/handoff-identity.txt yet; HANDOFF_KEY_DIR='$nk' ./agent-setup.sh makes it" "$S/out" \
   || fail "--check-setup's no-key advice for another directory is wrong: $(grep identity "$S/out")"
 # A key in / or named without a directory gets that directory, not the name
 # or an empty one.
 env HANDOFF_PRIVKEY=/handoff-identity.txt bash ../agent-setup.sh --check-setup >"$S/out" 2>/dev/null || true
-grep -qF "HANDOFF_KEY_DIR=/ agent-setup.sh makes it" "$S/out" || fail "--check-setup's no-key advice for /handoff-identity.txt is wrong: $(grep identity "$S/out")"
+grep -qF "HANDOFF_KEY_DIR=/ ./agent-setup.sh makes it" "$S/out" || fail "--check-setup's no-key advice for /handoff-identity.txt is wrong: $(grep identity "$S/out")"
 # A relative path gets no setup advice (following it would make a second key
 # where the real one may be elsewhere): it must be absolute.
 (cd "$S" && env HANDOFF_PRIVKEY=handoff-identity.txt bash "$OLDPWD/../agent-setup.sh" --check-setup >"$S/out" 2>/dev/null) || true
@@ -1518,10 +1518,10 @@ expect_refusal "agent-setup.sh re-run over an existing key" 1 "refusing to overw
 # Its hint says a cut-short setup's key is shown with --public-key (naming
 # the key through HANDOFF_PRIVKEY, since --public-key takes no KEY), and
 # doesn't tell the agent to rotate. The command works as printed.
-grep -qF "HANDOFF_PRIVKEY=$S/agent/handoff-identity.txt agent-setup.sh --public-key shows it" "$S/err" \
+grep -qF "HANDOFF_PRIVKEY=$S/agent/handoff-identity.txt ./agent-setup.sh --public-key shows it" "$S/err" \
   || fail "the overwrite refusal's hint doesn't point to --public-key: $(cat "$S/err")"
 hint=$(sed -n 's/^if a setup was cut short, this is its key: \(.*\) shows it;.*/\1/p' "$S/err")
-(cd .. && eval "env ${hint/agent-setup.sh/bash ./agent-setup.sh}") >"$S/out" 2>/dev/null || fail "the overwrite refusal's hint command didn't run: $hint"
+(cd .. && eval "env ${hint/.\/agent-setup.sh/bash ./agent-setup.sh}") >"$S/out" 2>/dev/null || fail "the overwrite refusal's hint command didn't run: $hint"
 grep -qF "save it as handoff-<name>.age beside handoff.sh" "$S/out" || fail "the overwrite refusal's hint command didn't show the save text"
 ! grep -q "run .*--rotate" "$S/err" || fail "the overwrite refusal tells the agent to rotate"
 expect_refusal "agent-setup.sh unknown argument" 2 "usage: agent-setup.sh" \
@@ -3333,6 +3333,32 @@ expect_refusal "--rotate --force" 2 "--force isn't an option of --rotate, which 
   rk bash ../agent-setup.sh --rotate --force
 expect_refusal "--retire --rotate" 2 "one mode at a time; --rotate isn't a KEY" \
   rk bash ../agent-setup.sh --retire --rotate
+# With a KEY too, each still gets its reason, not a bare usage line (issue
+# #15 item 9); after the KEY, a stray -y is an extra argument, not "a KEY".
+expect_refusal "--retire --force KEY" 2 "(--force isn't an option of --retire; its one option is the confirmation --yes)" \
+  rk bash ../agent-setup.sh --retire --force "$KEY"
+expect_refusal "--rotate --force KEY" 2 "(--force isn't an option of --rotate, which takes none)" \
+  rk bash ../agent-setup.sh --rotate --force "$KEY"
+expect_refusal "--retire --yes KEY -y" 2 "(-y is an extra argument: --yes is already given, and there's one KEY at most)" \
+  rk bash ../agent-setup.sh --retire --yes "$KEY" -y
+expect_refusal "--fingerprint KEY extra" 2 "usage: agent-setup.sh --fingerprint [KEY] (one KEY at most)" \
+  rk bash ../agent-setup.sh --fingerprint "$KEY" extra
+expect_refusal "--public-key a b" 2 "usage: agent-setup.sh --public-key (takes no KEY)" \
+  rk bash ../agent-setup.sh --public-key a b
+# A typographic dash (an em dash, U+2014, or the minus sign, U+2212) where
+# -- was meant is named, alone or with a KEY, and as the mode; a key file
+# of that name is still reachable as ./—yes.
+expect_refusal "--retire —yes" 2 "starts with a typographic dash: an option starts with two plain hyphens (--); for a KEY of that name, write ./" \
+  rk bash ../agent-setup.sh --retire $'\xe2\x80\x94yes'
+expect_refusal "--retire —yes KEY" 2 "starts with a typographic dash: an option starts with two plain hyphens (--))" \
+  rk bash ../agent-setup.sh --retire $'\xe2\x80\x94yes' "$KEY"
+expect_refusal "−rotate" 2 "starts with a typographic dash: an option starts with two plain hyphens (--)" \
+  rk bash ../agent-setup.sh $'\xe2\x88\x92rotate'
+(cd "$S" && env -u HANDOFF_PRIVKEY bash "$OLDPWD/../agent-setup.sh" --fingerprint $'./\xe2\x80\x94yes' >/dev/null 2>"$S/err") || true
+if ! grep -qF 'no key file at' "$S/err"; then fail "./—yes wasn't taken as a KEY: $(cat "$S/err")"; fi
+# The mode given after something else gets its reason too.
+expect_refusal "--yes --retire" 2 "the mode comes first (--retire), before anything else" \
+  rk bash ../agent-setup.sh --yes --retire
 [ -e "$KEY.previous" ] || fail "a misplaced confirmation deleted the previous key"
 # --retire --yes deletes the previous key: an old blob stops opening, a
 # rewrapped one doesn't. (The key is put back afterward from the copy taken
@@ -3819,7 +3845,7 @@ rm -rf "$rod"
 # advice names its directory: plain setup would make the key elsewhere.
 env HOME="$S/kdhome" HANDOFF_PRIVKEY="$S/kdhome/.config/handoff/handoff-identity.txt" HANDOFF_KEY_DIR="$S/elsewhere" \
   bash ../agent-setup.sh --check-setup >"$S/out" 2>/dev/null || true
-grep -qF "HANDOFF_KEY_DIR=$S/kdhome/.config/handoff agent-setup.sh makes it" "$S/out" \
+grep -qF "HANDOFF_KEY_DIR=$S/kdhome/.config/handoff ./agent-setup.sh makes it" "$S/out" \
   || fail "--check-setup's default-path advice with HANDOFF_KEY_DIR exported elsewhere: $(grep identity "$S/out")"
 # Setup refuses a key directory with a Unicode line separator or a bidi
 # override, as it does a control character.
@@ -3844,9 +3870,9 @@ for ch in $'\xc3\xa9' $'\xf0\x9f\x98\x80'; do
   na="$S/jos${ch} x"; rm -rf "$na"
   # Before setup, --check-setup's command makes the key where HANDOFF_PRIVKEY points.
   env LC_ALL="${utf8_loc:-C}" HANDOFF_PRIVKEY="$na/handoff-identity.txt" bash ../agent-setup.sh --check-setup >"$S/out" 2>&1 || true
-  LC_ALL=C grep -qF "INFO identity: no key at $(cq "$na/handoff-identity.txt") yet; HANDOFF_KEY_DIR='$na' agent-setup.sh makes it" "$S/out" \
+  LC_ALL=C grep -qF "INFO identity: no key at $(cq "$na/handoff-identity.txt") yet; HANDOFF_KEY_DIR='$na' ./agent-setup.sh makes it" "$S/out" \
     || fail "--check-setup's no-key line for $(cq "$ch"): $(LC_ALL=C grep identity "$S/out" | LC_ALL=C cat -v)"
-  cmd=$(LC_ALL=C sed -n 's/^INFO identity: no key at .* yet; \(HANDOFF_KEY_DIR=.*\) agent-setup\.sh makes it$/\1/p' "$S/out")
+  cmd=$(LC_ALL=C sed -n 's/^INFO identity: no key at .* yet; \(HANDOFF_KEY_DIR=.*\) \.\/agent-setup\.sh makes it$/\1/p' "$S/out")
   (cd .. && eval "env LC_ALL=${utf8_loc:-C} $cmd bash ./agent-setup.sh") >"$S/out" 2>&1 || { cat "$S/out" >&2; fail "the pasted command for $(cq "$ch") failed"; }
   [ -f "$na/handoff-identity.txt" ] || fail "the pasted command for $(cq "$ch") made the key elsewhere"
   LC_ALL=C grep -qxF "this key lives at: $(cq "$na/handoff-identity.txt")" "$S/out" \
@@ -3907,7 +3933,7 @@ LC_ALL=C grep -qF "no key at \\\$\\'/home/jos" "$S/out" || fail "a relative path
 if [ -n "${utf8_loc-}" ]; then
   iv="$S/x"$'\xff'"y'; touch PWNED; '"
   env LC_ALL="$utf8_loc" HANDOFF_PRIVKEY="$iv/handoff-identity.txt" bash ../agent-setup.sh --check-setup >"$S/out" 2>&1 || true
-  cmd=$(LC_ALL=C sed -n 's/^INFO identity: no key at .* yet; \(HANDOFF_KEY_DIR=.*\) agent-setup\.sh makes it$/\1/p' "$S/out")
+  cmd=$(LC_ALL=C sed -n 's/^INFO identity: no key at .* yet; \(HANDOFF_KEY_DIR=.*\) \.\/agent-setup\.sh makes it$/\1/p' "$S/out")
   [ -n "$cmd" ] || fail "--check-setup gave no command for a path with an invalid byte and a quote: $(LC_ALL=C grep identity "$S/out" | LC_ALL=C cat -v)"
   got=$(cd "$S" && LC_ALL="$utf8_loc" sh -c "$cmd env" | LC_ALL=C sed -n 's/^HANDOFF_KEY_DIR=//p')
   [ "$got" = "$iv" ] && [ ! -e "$S/PWNED" ] || fail "the pasted command for a path with an invalid byte and a quote didn't run as data: $(printf '%s' "$cmd" | LC_ALL=C cat -v)"
@@ -4021,13 +4047,13 @@ rm -rf "$S/hp-d" "$S/hp-o"
 # installed, and touches nothing.
 pd="$S/"$'\xc3\xa9'"';touch PWNED #"; mkdir -p "$pd"; chmod 700 "$pd"
 LC_ALL=C env HANDOFF_PRIVKEY="$pd/handoff-identity.txt" bash ../agent-setup.sh --check-setup >"$S/out" 2>/dev/null || true
-c1=$(sed -n 's/^INFO identity: no key at .* yet; \(HANDOFF_KEY_DIR=.*\) agent-setup.sh makes it$/\1/p' "$S/out")
+c1=$(sed -n 's/^INFO identity: no key at .* yet; \(HANDOFF_KEY_DIR=.*\) \.\/agent-setup\.sh makes it$/\1/p' "$S/out")
 chmod 770 "$pd"
 LC_ALL=C env HANDOFF_PRIVKEY="$pd/handoff-identity.txt" bash ../agent-setup.sh --check-setup >"$S/out" 2>/dev/null || true
 c2=$(sed -n 's/.*who runs: \(chmod -- go-w .*\)$/\1/p' "$S/out")
 chmod 700 "$pd"; cp "$TMPKEY" "$pd/handoff-identity.txt"; chmod 600 "$pd/handoff-identity.txt"
 LC_ALL=C env HANDOFF_KEY_DIR="$pd" bash ../agent-setup.sh >/dev/null 2>"$S/err" || true
-c3=$(sed -n 's/.*this is its key: \(HANDOFF_PRIVKEY=.*\) agent-setup.sh --public-key shows it.*/\1/p' "$S/err")
+c3=$(sed -n 's/.*this is its key: \(HANDOFF_PRIVKEY=.*\) \.\/agent-setup\.sh --public-key shows it.*/\1/p' "$S/err")
 for c in "$c1" "$c2" "$c3"; do
   [ -n "$c" ] || fail "a command for QA's path wasn't printed: c1=$c1 c2=$c2 c3=$c3"
   case "$c" in *"\$'"*) fail "a command to paste uses the \$'...' form: $c" ;; esac
