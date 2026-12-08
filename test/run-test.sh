@@ -844,6 +844,10 @@ grep -qF "PATH was '/nonexistent'" "$S/err" || fail "the age-keygen-not-found me
 expect_refusal "age-keygen not found, PATH with a bidi override" 1 "(PATH was \$'/nope/b\\342\\200\\256x')" \
   env PATH=$'/nope/b\xe2\x80\xaex' "$BASHBIN" ../agent-setup.sh --fingerprint "$TMPKEY"
 ! LC_ALL=C grep -q $'\xe2\x80\xae' "$S/err" || fail "the age-keygen-not-found message printed the PATH's bidi override raw"
+# A ' in a printable PATH can't close the quotes early, so the rest can't pass
+# for the script's own advice.
+expect_refusal "age-keygen not found, PATH with a quote" 1 "(PATH was '/nope/x'\\''); then run: y (see ')" \
+  env PATH="/nope/x'); then run: y (see " "$BASHBIN" ../agent-setup.sh --fingerprint "$TMPKEY"
 expect_refusal "age-keygen not found (first setup)" 1 "age-keygen not found" \
   env PATH=/nonexistent HANDOFF_KEY_DIR="$S/noage-key" "$BASHBIN" ../agent-setup.sh
 [ ! -e "$S/noage-key" ] || fail "first setup made a key directory without age-keygen"

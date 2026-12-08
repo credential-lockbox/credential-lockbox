@@ -212,15 +212,18 @@ by_hand_note="by hand: its path has a hidden or control character, so no command
 
 # The PATH age-keygen is looked for on, in the words of consume.py's
 # age_missing (long ones cut at 300 characters). A PATH of printable ASCII
-# reads as before, in quotes; any other is shown as shown shows a path, in
-# its $'...' form, so a bidi or control character in a folder name can't
-# hide or reorder the rest (issue #16).
+# reads as before, in single quotes, with each ' written '\'' as sq writes it,
+# so a ' in a folder name can't close them early and pass the rest off as
+# advice; any other is shown as shown() shows a path, in its $'...' form, so
+# a bidi or control character in a folder name can't hide or reorder the
+# rest (issue #16), as expand_home does. No sed (sq's): this runs when PATH
+# finds nothing.
 path_was() {
-  local p=${PATH-} s
+  local p=${PATH-} s t="'" q="'\\''"
   [ "${#p}" -le 300 ] || p="${p:0:300}..."
   s=$(shown "$p")
   if [ "$s" = "$p" ]; then
-    printf "(PATH was '%s')" "$p"
+    printf "(PATH was '%s')" "${p//$t/$q}"
   else
     printf '(PATH was %s)' "$s"
   fi
