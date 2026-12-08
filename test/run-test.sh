@@ -839,6 +839,11 @@ BASHBIN=$(command -v bash)
 expect_refusal "age-keygen not found (--fingerprint)" 1 "age-keygen not found on this PATH (in a wrapper, its PATH= line); install age: README.md, Installing age" \
   env PATH=/nonexistent "$BASHBIN" ../agent-setup.sh --fingerprint "$TMPKEY"
 grep -qF "PATH was '/nonexistent'" "$S/err" || fail "the age-keygen-not-found message doesn't name the PATH it searched"
+# A PATH with a non-ASCII byte is shown escaped, as a path is (issue #16): a
+# bidi override (U+202E) in a folder name can't reorder the rest of the line.
+expect_refusal "age-keygen not found, PATH with a bidi override" 1 "(PATH was \$'/nope/b\\342\\200\\256x')" \
+  env PATH=$'/nope/b\xe2\x80\xaex' "$BASHBIN" ../agent-setup.sh --fingerprint "$TMPKEY"
+! LC_ALL=C grep -q $'\xe2\x80\xae' "$S/err" || fail "the age-keygen-not-found message printed the PATH's bidi override raw"
 expect_refusal "age-keygen not found (first setup)" 1 "age-keygen not found" \
   env PATH=/nonexistent HANDOFF_KEY_DIR="$S/noage-key" "$BASHBIN" ../agent-setup.sh
 [ ! -e "$S/noage-key" ] || fail "first setup made a key directory without age-keygen"
@@ -3296,6 +3301,31 @@ expect_refusal "--retire --yes --YES" 2 "--YES isn't a KEY" \
   rk bash ../agent-setup.sh --retire --yes --YES
 expect_refusal "--rotate --YES" 2 "--YES isn't a KEY" \
   rk bash ../agent-setup.sh --rotate --YES
+! grep -qF "one mode at a time" "$S/err" || fail "--rotate --YES was called another mode: $(cat "$S/err")"
+# An argument these reasons name is shown escaped, as every other reason
+# shows one (issue #16): an escape sequence in it reaches the terminal as text.
+esc_yes=$'--yes=\e[31mX'
+esc_opt=$'--x\e[31m'
+for c in 1 2 3 4 5; do
+  case $c in
+    1) desc="--retire --yes ESC KEY"; argv=(--retire --yes "$esc_yes" "$KEY") ;;
+    2) desc="--retire --yes ESC"; argv=(--retire --yes "$esc_yes") ;;
+    3) desc="--fingerprint ESC"; argv=(--fingerprint "$esc_yes") ;;
+    4) desc="--rotate OPT"; argv=(--rotate "$esc_opt") ;;
+    5) desc="--retire OPT"; argv=(--retire "$esc_opt") ;;
+  esac
+  rc=0
+  rk bash ../agent-setup.sh "${argv[@]}" >/dev/null 2>"$S/err" || rc=$?
+  [ "$rc" = 2 ] || fail "$desc: exit $rc, expected 2: $(LC_ALL=C cat -v "$S/err")"
+  ! LC_ALL=C grep -q $'\e' "$S/err" || fail "$desc: the reason printed the argument's escape byte raw: $(LC_ALL=C cat -v "$S/err")"
+  grep -qF '\E[31m' "$S/err" || fail "$desc: the reason doesn't show the argument escaped: $(LC_ALL=C cat -v "$S/err")"
+  case $c in
+    1|2|3)
+      grep -qF "isn't a KEY" "$S/err" || fail "$desc: no \"isn't a KEY\" reason: $(LC_ALL=C cat -v "$S/err")"
+      ! grep -qF "one mode at a time" "$S/err" || fail "$desc was called another mode: $(LC_ALL=C cat -v "$S/err")" ;;
+  esac
+  echo "ok (refused, shown escaped: $desc)"
+done
 # Each KEY the hint covers, typed on the command line; not one from
 # HANDOFF_PRIVKEY, which nobody typed as a confirmation.
 for k in yes -yes y ye -ye; do
@@ -3354,6 +3384,17 @@ expect_refusal "--retire —yes KEY" 2 "starts with a typographic dash: an optio
   rk bash ../agent-setup.sh --retire $'\xe2\x80\x94yes' "$KEY"
 expect_refusal "−rotate" 2 "starts with a typographic dash: an option starts with two plain hyphens (--)" \
   rk bash ../agent-setup.sh $'\xe2\x88\x92rotate'
+# The range's two ends, U+2010 and U+2015, are typographic dashes too; U+2016
+# (a double vertical line) just past it isn't one, so it's taken as a KEY
+# (issue #16).
+expect_refusal "--retire ‐yes (U+2010)" 2 "starts with a typographic dash" \
+  rk bash ../agent-setup.sh --retire $'\xe2\x80\x90yes'
+expect_refusal "--retire ―yes (U+2015)" 2 "starts with a typographic dash" \
+  rk bash ../agent-setup.sh --retire $'\xe2\x80\x95yes'
+(cd "$S" && env -u HANDOFF_PRIVKEY bash "$OLDPWD/../agent-setup.sh" --fingerprint $'\xe2\x80\x96yes' >/dev/null 2>"$S/err") || true
+if ! grep -qF 'no key file at' "$S/err" || grep -qF 'typographic dash' "$S/err"; then
+  fail "‖yes (U+2016) wasn't taken as a KEY: $(cat "$S/err")"
+fi
 (cd "$S" && env -u HANDOFF_PRIVKEY bash "$OLDPWD/../agent-setup.sh" --fingerprint $'./\xe2\x80\x94yes' >/dev/null 2>"$S/err") || true
 if ! grep -qF 'no key file at' "$S/err"; then fail "./—yes wasn't taken as a KEY: $(cat "$S/err")"; fi
 # The mode given after something else gets its reason too.
