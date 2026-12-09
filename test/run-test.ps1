@@ -543,6 +543,21 @@ Assert-True (-not $r.Err.Contains($rlo)) "an unknown option was printed raw: $($
 $r = Invoke-Handoff -Script $hk -ArgText "-To $(Q ('a' + $rlo + 'b'))"
 Assert-Refusal 'a bidi -To' 2 "(got 'a<U+202E>b')" $r
 Assert-True (-not $r.Err.Contains($rlo)) "-To was printed raw: $($r.Err)"
+# The rest of Unicode 15.0's default-ignorables, and the blanks, are shown
+# the same way (agent-setup.sh's has_ctl set, issue #16), the ones past
+# U+FFFF (a tag, a musical format character) as one code point, not as their
+# surrogate halves. A character past U+FFFF that isn't one is unchanged.
+foreach ($cp in @(0x034F, 0x115F, 0x17B4, 0x180B, 0x2065, 0x206F, 0x2800, 0x3164, 0xFE0F, 0xFFA0, 0xFFF0, 0xFFF9, 0xFFFB, 0x1BCA0, 0x1D173, 0xE0001, 0xE0041, 0xE0FFF)) {
+  $c = [char]::ConvertFromUtf32($cp)
+  $hex = $cp.ToString('X4')
+  $r = Invoke-Handoff -Script $hk -ArgText "-To $(Q ('a' + $c + 'b'))"
+  Assert-Refusal "a -To with U+$hex" 2 "(got 'a<U+$hex>b')" $r
+  Assert-True (-not $r.Err.Contains($c)) "-To with U+$hex was printed raw: $($r.Err)"
+}
+$r = Invoke-Handoff -Script $hk -ArgText "-To $(Q ('a' + [char]::ConvertFromUtf32(0x1F600) + 'b'))"
+Assert-Refusal 'a -To with U+1F600' 2 "(got 'a" $r
+Assert-True (-not ($r.Err.Contains('<U+1F600>') -or $r.Err.Contains('<U+D83D>') -or $r.Err.Contains('<U+DE00>'))) "U+1F600 was escaped: $($r.Err)"
+Say 'ok (default-ignorables are shown as <U+XXXX>)'
 Say 'ok (bidi characters in paths and arguments are shown as <U+XXXX>)'
 Say 'ok (links and directories)'
 
@@ -1003,6 +1018,23 @@ Assert-Has 'no age-keygen' $lines 'PASS base64: '
 $lines = Assert-Checks 'no age-keygen, no recipient file' 0 (Run-Check $h8 '-CheckSetup -To nosuch' @{ PATH = "$onlyAge$sys" })
 Assert-Has 'no keygen, no file' $lines 'INFO round trip: '
 Say 'ok (age, age-keygen)'
+# An age and an age-keygen that fail, in a folder whose name has a bidi
+# override and a variation selector: the FAIL lines name the path with each
+# as <U+XXXX>, as every other printed path is (issue #16).
+$badAge = Join-Path $S ('bad' + [char]0x202E + 'age' + [char]0xFE0F)
+New-Item -ItemType Directory -Path $badAge | Out-Null
+foreach ($nm in @('age', 'age-keygen')) {
+  if ($OnWindows) { $f = Join-Path $badAge "$nm.cmd"; $t = "@echo off`r`nexit /b 1`r`n" }
+  else { $f = Join-Path $badAge $nm; $t = "#!/bin/sh`nexit 1`n" }
+  [IO.File]::WriteAllText($f, $t, $Utf8)
+  if (-not $OnWindows) { [void](Invoke-Proc -Exe 'chmod' -Argv @('755', $f)) }
+}
+$r = Run-Check $h8 '-CheckSetup' @{ PATH = "$badAge$sys" }
+$lines = Assert-Checks 'a failing age in a folder with invisible characters' 1 $r
+Assert-Has 'failing age' $lines 'FAIL age: found at .*bad<U\+202E>age<U\+FE0F>'
+Assert-Has 'failing age' $lines 'FAIL age-keygen: found at .*bad<U\+202E>age<U\+FE0F>'
+Assert-True (-not ($r.Out.Contains([string][char]0x202E) -or $r.Out.Contains([string][char]0xFE0F))) "-CheckSetup printed an age path raw: $($r.Out)"
+Say 'ok (age paths are shown with <U+XXXX>)'
 
 # Stubs first on PATH that make age misbehave: one that changes a byte of its
 # output, one that writes a second stanza, one whose decrypt returns other
