@@ -56,7 +56,7 @@ The ranks follow from the table, and match the numbered list under "In order of 
 - **Rank 2** meets all six in full, but its connection reaches a whole account.
 - **Rank 3** meets one requirement only partly. Within a rank, a store whose replaced blobs can't be purged ranks lower (History).
 
-A setup has one Lockbox Store ([`SETUP.md`](SETUP.md) step 6), so the choice holds for every label: a custom-connection store such as Upstash or the S3 front end leaves the app paste-only for every label: Save is offered only when the Lockbox Store is Dropbox, Google Drive or Notion ("Save from the app", below).
+A setup has one Lockbox Store ([`SETUP.md`](SETUP.md) step 6), so the choice holds for every label: a custom-connection store such as Upstash or the S3 front end leaves the app paste-only for every label, since Save is offered only when the Lockbox Store is Dropbox, Google Drive or Notion ("Save from the app", below).
 
 The second table shows how each store behaves in practice: how Muse reaches it, what a replace and a delete leave behind, and what else its access opens.
 
