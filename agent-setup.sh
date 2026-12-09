@@ -122,7 +122,7 @@ expand_home() {  # PATH WHAT
   # shellcheck disable=SC2088  # matching a literal ~ is the point
   case "$1" in
     "~"|"~/"*) need_home "a ~ in $2"; printf '%s\n' "$HOME${1#\~}" ;;
-    "~"*) echo "agent-setup.sh: $2 $(if [ "$(shown "$1")" = "$1" ]; then sq "$1"; else qp "$1"; fi): only ~/ is expanded, not ~user; use an absolute path" >&2
+    "~"*) echo "agent-setup.sh: $2 $(quoted "$1"): only ~/ is expanded, not ~user; use an absolute path" >&2
           return 1 ;;
     *) printf '%s\n' "$1" ;;
   esac
@@ -137,9 +137,11 @@ expand_home() {  # PATH WHAT
 # U+1D173-A and U+E0000-E0FFF, the tags and variation selectors among them)
 # and the blanks U+2800 and U+FFF9-B; as of Unicode 15.0, whose
 # Default_Ignorable_Code_Point set this matches exactly (a later version can
-# add one). Checked in C, by bytes; cs_out folds the
-# same list. Refusals and sq use it; a path shown in a message doesn't rely
-# on it (qp and shown escape every byte outside printable ASCII).
+# add one). Checked in C, by bytes. cs_out folds the same list, and
+# handoff.ps1's Format-Shown escapes it: change all three together
+# (test/check-char-sets.py compares them). Refusals and sq use it; a path
+# shown in a message doesn't rely on it (qp and shown escape every byte
+# outside printable ASCII).
 has_ctl() {
   ( LC_ALL=C
     [[ "$1" =~ [[:cntrl:]] ]] && exit 0
@@ -179,9 +181,18 @@ shown() {
 # directory made by hand: setup refuses one).
 sq() {
   if has_ctl "$1"; then return 1; fi
-  # sed in C: in a UTF-8 locale, BSD sed skips a line with an invalid byte,
-  # which would leave a ' unescaped.
-  printf "'%s'" "$(printf '%s' "$1" | LC_ALL=C sed "s/'/'\\\\''/g")"
+  # By bash alone, since path_was runs when PATH finds no sed. In C, by bytes,
+  # so a byte that isn't valid UTF-8 can't keep a ' from being escaped.
+  ( LC_ALL=C; t="'"; q="'\\''"
+    printf "'%s'" "${1//$t/$q}" )
+}
+# A path (or PATH) that a message always puts in quotes: sq's when shown
+# leaves it as it is (it's printable ASCII, so sq never refuses it), and
+# shown's $'...' form otherwise.
+quoted() {
+  local s
+  s=$(shown "$1")
+  if [ "$s" = "$1" ]; then sq "$1"; else printf '%s' "$s"; fi
 }
 # sq only when the path needs it, as Python's shlex.quote does (except that =
 # is quoted too, below): a plain path
@@ -211,22 +222,14 @@ tdash() {
 by_hand_note="by hand: its path has a hidden or control character, so no command to paste is printed (LC_ALL=C ls -b shows such a name; where ls has no -b, as on BusyBox, printf '%s\0' * | od -c shows the bytes)"
 
 # The PATH age-keygen is looked for on, in the words of consume.py's
-# age_missing (long ones cut at 300 characters). A PATH of printable ASCII
-# reads as before, in single quotes, with each ' written '\'' as sq writes it,
-# so a ' in a folder name can't close them early and pass the rest off as
-# advice; any other is shown as shown() shows a path, in its $'...' form, so
-# a bidi or control character in a folder name can't hide or reorder the
-# rest (issue #16), as expand_home does. No sed (sq's): this runs when PATH
-# finds nothing.
+# age_missing (long ones cut at 300 characters), quoted, so a ' in a folder
+# name can't close the quotes early and pass the rest off as advice, and a
+# bidi or control character can't hide or reorder the rest (issue #16). By
+# bash alone: this runs when PATH finds nothing.
 path_was() {
-  local p=${PATH-} s t="'" q="'\\''"
+  local p=${PATH-}
   [ "${#p}" -le 300 ] || p="${p:0:300}..."
-  s=$(shown "$p")
-  if [ "$s" = "$p" ]; then
-    printf "(PATH was '%s')" "${p//$t/$q}"
-  else
-    printf '(PATH was %s)' "$s"
-  fi
+  printf '(PATH was %s)' "$(quoted "$p")"
 }
 
 # age-keygen is the one tool this script runs. The same refusal as

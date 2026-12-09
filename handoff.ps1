@@ -138,10 +138,10 @@ stdout is ONLY the base64 ciphertext; all prompts go to stderr.
   # U+FEFF, U+FFA0, U+FFF0-8, U+1BCA0-3, U+1D173-A and U+E0000-E0FFF, the tags
   # and variation selectors among them) and the blanks U+2800 and U+FFF9-B:
   # agent-setup.sh's has_ctl set, Unicode 15.0's Default_Ignorable_Code_Point
-  # exactly (issue #16). A character past U+FFFF is a surrogate pair here, so
-  # it's read as one code point; a lone surrogate (an NTFS name can hold one)
-  # is shown as <U+XXXX> too, since no encoder can print it. Anything else is
-  # unchanged.
+  # exactly (issue #16; test/check-char-sets.py compares the copies). A
+  # character past U+FFFF is a surrogate pair here, so it's read as one code
+  # point; a lone surrogate (an NTFS name can hold one) is shown as <U+XXXX>
+  # too, since no encoder can print it. Anything else is unchanged.
   function Format-Shown([string]$s) {
     if ($null -eq $s) { return $s }
     $sb = New-Object Text.StringBuilder

@@ -3970,11 +3970,13 @@ done
 rm -rf "$S/Jos"$'\xc3\xa9'
 rc=0; env HANDOFF_PRIVKEY=$'~jos\xc3\xa9/k.txt' bash ../agent-setup.sh --fingerprint >/dev/null 2>"$S/err" || rc=$?
 LC_ALL=C grep -qF "HANDOFF_PRIVKEY \$'~jos\\303\\251/k.txt': only ~/ is expanded" "$S/err" || fail "the ~user refusal didn't escape the path: $(LC_ALL=C cat -v "$S/err")"
+# A printable ~user path is in single quotes, with a ' in it escaped.
+env HANDOFF_PRIVKEY="~o'b/k.txt" bash ../agent-setup.sh --fingerprint >/dev/null 2>"$S/err" || true
+LC_ALL=C grep -qF "HANDOFF_PRIVKEY '~o'\\''b/k.txt': only ~/ is expanded" "$S/err" || fail "the ~user refusal didn't quote a printable path: $(LC_ALL=C cat -v "$S/err")"
 env HANDOFF_PRIVKEY="\$'/home/jos\\303\\251/k.txt'" bash ../agent-setup.sh --check-setup >"$S/out" 2>&1 || true
 LC_ALL=C grep -qF "no key at \\\$\\'/home/jos" "$S/out" || fail "a relative path that looks escaped was shown as it is: $(grep identity "$S/out")"
-# sq escapes a ' even beside a byte that isn't valid UTF-8, in a UTF-8 locale
-# (BSD sed skips such a line unless it runs in C): the command, pasted, runs
-# nothing.
+# sq escapes a ' even beside a byte that isn't valid UTF-8, in a UTF-8
+# locale: the command, pasted, runs nothing.
 if [ -n "${utf8_loc-}" ]; then
   iv="$S/x"$'\xff'"y'; touch PWNED; '"
   env LC_ALL="$utf8_loc" HANDOFF_PRIVKEY="$iv/handoff-identity.txt" bash ../agent-setup.sh --check-setup >"$S/out" 2>&1 || true

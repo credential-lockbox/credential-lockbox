@@ -200,6 +200,11 @@ jobs:
             exit 1
           fi
           [ "$(tail -n 1 "$RUNNER_TEMP/run-test-ps.log")" = PASS ] || { echo "run-test.ps1 did not end in PASS"; exit 1; }
+      - name: agent-setup.sh and handoff.ps1 treat the same characters as hidden
+        # Each script's own tests check a few characters. This compares the
+        # three copies of the set on every code point, so an edit to one copy
+        # can't pass alone (issue #16).
+        run: python3 -I test/check-char-sets.py
       - name: Install the age release binary (SHA-256 pinned)
         run: |
           mkdir -p "$RUNNER_TEMP/age-release"
