@@ -129,20 +129,35 @@ stdout is ONLY the base64 ciphertext; all prompts go to stderr.
   function Stop-Usage([string]$m) { [Console]::Error.WriteLine("handoff.ps1: $m"); Write-Usage; Exit-Handoff 2 }
   function Stop-Run([string]$m) { [Console]::Error.WriteLine("handoff.ps1: $m"); Exit-Handoff 1 }
   # Text from the user's folder, file names or command line, made safe to print
-  # (handoff.sh's has_ctl and qp): each control, bidi or invisible character
-  # (C0, DEL, C1, U+00AD, U+061C, U+200B-U+200F, U+2028-U+202E, U+2060-U+2064,
-  # U+2066-U+2069, U+FEFF) is shown as <U+XXXX>, so a name like u<U+202E>x
-  # can't reorder or hide part of a message line. Anything else is unchanged.
+  # (as handoff.sh's qp does): each control, bidi or invisible character
+  # is shown as <U+XXXX>, so a name like u<U+202E>x can't reorder or hide part
+  # of a message line. Those are C0, DEL, C1, U+2028-9, the bidi marks,
+  # embeddings, overrides and isolates (U+061C, U+200E-F, U+202A-E,
+  # U+2066-9), Unicode's default-ignorable code points (U+00AD, U+034F,
+  # U+115F-60, U+17B4-5, U+180B-F, U+200B-D, U+2060-6F, U+3164, U+FE00-F,
+  # U+FEFF, U+FFA0, U+FFF0-8, U+1BCA0-3, U+1D173-A and U+E0000-E0FFF, the tags
+  # and variation selectors among them) and the blanks U+2800 and U+FFF9-B:
+  # agent-setup.sh's has_ctl set, Unicode 15.0's Default_Ignorable_Code_Point
+  # exactly (issue #16). A character past U+FFFF is a surrogate pair here, so
+  # it's read as one code point; a lone surrogate (an NTFS name can hold one)
+  # is shown as <U+XXXX> too, since no encoder can print it. Anything else is
+  # unchanged.
   function Format-Shown([string]$s) {
     if ($null -eq $s) { return $s }
     $sb = New-Object Text.StringBuilder
-    foreach ($ch in $s.ToCharArray()) {
-      $v = [int]$ch
-      if ($v -lt 0x20 -or ($v -ge 0x7F -and $v -le 0x9F) -or $v -eq 0xAD -or $v -eq 0x61C -or
-          ($v -ge 0x200B -and $v -le 0x200F) -or ($v -ge 0x2028 -and $v -le 0x202E) -or
-          ($v -ge 0x2060 -and $v -le 0x2064) -or ($v -ge 0x2066 -and $v -le 0x2069) -or $v -eq 0xFEFF) {
+    $i = 0
+    while ($i -lt $s.Length) {
+      $n = 1
+      if ([char]::IsSurrogatePair($s, $i)) { $v = [char]::ConvertToUtf32($s, $i); $n = 2 } else { $v = [int]$s[$i] }
+      if ($v -lt 0x20 -or ($v -ge 0x7F -and $v -le 0x9F) -or $v -eq 0xAD -or $v -eq 0x34F -or $v -eq 0x61C -or
+          ($v -ge 0x115F -and $v -le 0x1160) -or ($v -ge 0x17B4 -and $v -le 0x17B5) -or ($v -ge 0x180B -and $v -le 0x180F) -or
+          ($v -ge 0x200B -and $v -le 0x200F) -or ($v -ge 0x2028 -and $v -le 0x202E) -or ($v -ge 0x2060 -and $v -le 0x206F) -or
+          $v -eq 0x2800 -or $v -eq 0x3164 -or ($v -ge 0xFE00 -and $v -le 0xFE0F) -or $v -eq 0xFEFF -or $v -eq 0xFFA0 -or
+          ($v -ge 0xFFF0 -and $v -le 0xFFFB) -or ($v -ge 0x1BCA0 -and $v -le 0x1BCA3) -or ($v -ge 0x1D173 -and $v -le 0x1D17A) -or
+          ($v -ge 0xE0000 -and $v -le 0xE0FFF) -or ($v -ge 0xD800 -and $v -le 0xDFFF)) {
         [void]$sb.Append('<U+' + $v.ToString('X4') + '>')
-      } else { [void]$sb.Append($ch) }
+      } else { [void]$sb.Append($s, $i, $n) }
+      $i += $n
     }
     $sb.ToString()
   }
@@ -530,7 +545,7 @@ public static class HandoffCheckCleanup {
         $ver = ''
         if ($null -ne $v -and $v.Exit -eq 0) { $ver = ((New-Object System.Text.UTF8Encoding $false).GetString($v.Out) -split "`r?`n")[0].Trim() }
         if ($ver) { Write-Check PASS age $ver; $haveAge = $true }
-        else { Write-Check FAIL age "found at $AgePath, but 'age --version' did not run; reinstall age (README.md, Installing age)" }
+        else { Write-Check FAIL age "found at $(Format-Shown $AgePath), but 'age --version' did not run; reinstall age (README.md, Installing age)" }
       } else {
         Write-Check FAIL age 'not found on PATH; install it (README.md, Installing age)'
       }
@@ -552,7 +567,7 @@ public static class HandoffCheckCleanup {
           Write-Check PASS age-keygen $ver
           $haveKeygen = $true
         } else {
-          Write-Check FAIL age-keygen "found at $($kg.Path), but it did not make an identity; reinstall age"
+          Write-Check FAIL age-keygen "found at $(Format-Shown $kg.Path), but it did not make an identity; reinstall age"
         }
       } else {
         Write-Check INFO age-keygen 'not found; this side never needs it. The round trip below is encrypt-only (decrypt skipped)'
