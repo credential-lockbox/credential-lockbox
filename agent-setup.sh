@@ -211,11 +211,22 @@ tdash() {
 by_hand_note="by hand: its path has a hidden or control character, so no command to paste is printed (LC_ALL=C ls -b shows such a name; where ls has no -b, as on BusyBox, printf '%s\0' * | od -c shows the bytes)"
 
 # The PATH age-keygen is looked for on, in the words of consume.py's
-# age_missing (long ones cut at 300 characters).
+# age_missing (long ones cut at 300 characters). A PATH of printable ASCII
+# reads as before, in single quotes, with each ' written '\'' as sq writes it,
+# so a ' in a folder name can't close them early and pass the rest off as
+# advice; any other is shown as shown() shows a path, in its $'...' form, so
+# a bidi or control character in a folder name can't hide or reorder the
+# rest (issue #16), as expand_home does. No sed (sq's): this runs when PATH
+# finds nothing.
 path_was() {
-  local p=${PATH-}
+  local p=${PATH-} s t="'" q="'\\''"
   [ "${#p}" -le 300 ] || p="${p:0:300}..."
-  printf "(PATH was '%s')" "$p"
+  s=$(shown "$p")
+  if [ "$s" = "$p" ]; then
+    printf "(PATH was '%s')" "${p//$t/$q}"
+  else
+    printf '(PATH was %s)' "$s"
+  fi
 }
 
 # age-keygen is the one tool this script runs. The same refusal as
@@ -911,7 +922,7 @@ case "${1-}" in
               # one argument): where the KEY goes it isn't a KEY, and after
               # the KEY it's an extra argument (issue #15 item 9).
               if [ -z "$yes" ]; then why="the confirmation is spelled --yes, right after --retire"
-              elif [ "$a" = "$1" ]; then why="$a isn't a KEY"
+              elif [ "$a" = "$1" ]; then why="$(shown "$a") isn't a KEY"
               else why="$(shown "$a") is an extra argument: --yes is already given, and there's one KEY at most"; fi
               break ;;
           esac
@@ -971,7 +982,8 @@ case "${1-}" in
         if [ "$mode" = --retire ] && [ -z "$yes" ]; then
           echo "usage: agent-setup.sh $syntax (the confirmation is spelled --yes, right after --retire)" >&2
         else
-          echo "usage: agent-setup.sh $syntax (one mode at a time; $1 isn't a KEY)" >&2
+          # Not a mode, so not "one mode at a time" (issue #16).
+          echo "usage: agent-setup.sh $syntax ($(shown "$1") isn't a KEY)" >&2
         fi
         exit 2 ;;
       (--*)
@@ -981,9 +993,9 @@ case "${1-}" in
           (--fingerprint|--public-key|--rotate|--retire|--check-setup)
             echo "usage: agent-setup.sh $syntax (one mode at a time; $1 isn't a KEY)" >&2 ;;
           (*) if [ "$mode" = --retire ]; then
-                echo "usage: agent-setup.sh $syntax ($1 isn't an option of --retire; its one option is the confirmation --yes)" >&2
+                echo "usage: agent-setup.sh $syntax ($(shown "$1") isn't an option of --retire; its one option is the confirmation --yes)" >&2
               else
-                echo "usage: agent-setup.sh $syntax ($1 isn't an option of $mode, which takes none)" >&2
+                echo "usage: agent-setup.sh $syntax ($(shown "$1") isn't an option of $mode, which takes none)" >&2
               fi ;;
         esac
         exit 2 ;;
