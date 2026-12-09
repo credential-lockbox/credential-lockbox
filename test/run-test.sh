@@ -3970,11 +3970,13 @@ done
 rm -rf "$S/Jos"$'\xc3\xa9'
 rc=0; env HANDOFF_PRIVKEY=$'~jos\xc3\xa9/k.txt' bash ../agent-setup.sh --fingerprint >/dev/null 2>"$S/err" || rc=$?
 LC_ALL=C grep -qF "HANDOFF_PRIVKEY \$'~jos\\303\\251/k.txt': only ~/ is expanded" "$S/err" || fail "the ~user refusal didn't escape the path: $(LC_ALL=C cat -v "$S/err")"
+# A printable ~user path is in single quotes, with a ' in it escaped.
+env HANDOFF_PRIVKEY="~o'b/k.txt" bash ../agent-setup.sh --fingerprint >/dev/null 2>"$S/err" || true
+LC_ALL=C grep -qF "HANDOFF_PRIVKEY '~o'\\''b/k.txt': only ~/ is expanded" "$S/err" || fail "the ~user refusal didn't quote a printable path: $(LC_ALL=C cat -v "$S/err")"
 env HANDOFF_PRIVKEY="\$'/home/jos\\303\\251/k.txt'" bash ../agent-setup.sh --check-setup >"$S/out" 2>&1 || true
 LC_ALL=C grep -qF "no key at \\\$\\'/home/jos" "$S/out" || fail "a relative path that looks escaped was shown as it is: $(grep identity "$S/out")"
-# sq escapes a ' even beside a byte that isn't valid UTF-8, in a UTF-8 locale
-# (BSD sed skips such a line unless it runs in C): the command, pasted, runs
-# nothing.
+# sq escapes a ' even beside a byte that isn't valid UTF-8, in a UTF-8
+# locale: the command, pasted, runs nothing.
 if [ -n "${utf8_loc-}" ]; then
   iv="$S/x"$'\xff'"y'; touch PWNED; '"
   env LC_ALL="$utf8_loc" HANDOFF_PRIVKEY="$iv/handoff-identity.txt" bash ../agent-setup.sh --check-setup >"$S/out" 2>&1 || true
@@ -4200,17 +4202,18 @@ HANDOFF_KEY_DIR="$S/q dir" bash ../agent-setup.sh >"$S/out" 2>"$S/err" || { cat 
 grep -qxF "this key lives at: $S/q dir/handoff-identity.txt" "$S/out" || fail "first setup didn't print the key path as written"
 grep -qF "quote it in every wrapper" "$S/out" || fail "first setup didn't say to quote a path with a space"
 # The temporary copy (a second hard link to the new key) is gone before setup
-# prints anything about the key, not left for the EXIT trap: a sed shim (sq
-# runs sed for the quoting note, after the copy's removal) records whether a
-# .handoff-tmp.* is still there.
-mkdir -p "$S/sedshim" "$S/early rm"; chmod 700 "$S/early rm"
+# prints anything about the key, not left for the EXIT trap: an rm shim
+# records, for each rm of a .handoff-tmp.*, whether setup had printed the key
+# path by then (late) or not (early).
+mkdir -p "$S/rmshim" "$S/early rm"; chmod 700 "$S/early rm"
 # shellcheck disable=SC2016  # the shim's own variables
-printf '#!/bin/sh\nfor f in "$SHIM_DIR"/.handoff-tmp.*; do [ -e "$f" ] && echo seen >>"$SHIM_LOG"; done\nexec %s "$@"\n' "$(command -v sed)" >"$S/sedshim/sed"
-chmod 755 "$S/sedshim/sed"; rm -f "$S/sed-seen"
-env PATH="$S/sedshim:$PATH" SHIM_DIR="$S/early rm" SHIM_LOG="$S/sed-seen" HANDOFF_KEY_DIR="$S/early rm" bash ../agent-setup.sh >"$S/out" 2>"$S/err" \
-  || { cat "$S/err" >&2; fail "first setup with a sed shim failed"; }
-grep -qF "quote it in every wrapper" "$S/out" || fail "the sed-shim setup printed no quoting note, so sed never ran there"
-[ ! -s "$S/sed-seen" ] || fail "setup's temporary copy of the new key was still there when it printed the key path"
+printf '#!/bin/sh\nfor a in "$@"; do case "$a" in */.handoff-tmp.*) if grep -q "^identity written to" "$SHIM_OUT"; then echo late; else echo early; fi >>"$SHIM_LOG" ;; esac; done\nexec %s "$@"\n' "$(command -v rm)" >"$S/rmshim/rm"
+chmod 755 "$S/rmshim/rm"; rm -f "$S/rm-seen"
+env PATH="$S/rmshim:$PATH" SHIM_OUT="$S/out" SHIM_LOG="$S/rm-seen" HANDOFF_KEY_DIR="$S/early rm" bash ../agent-setup.sh >"$S/out" 2>"$S/err" \
+  || { cat "$S/err" >&2; fail "first setup with an rm shim failed"; }
+grep -q "^identity written to" "$S/out" || fail "the rm-shim setup printed no 'identity written to' line, so the shim can't tell early from late"
+[ -s "$S/rm-seen" ] || fail "setup never removed its temporary copy of the new key through the rm shim"
+! grep -qx late "$S/rm-seen" || fail "setup's temporary copy of the new key was still there when it printed the key path"
 # The quoting it gives works for a path with a ', and a non-ASCII letter or a
 # comma, which no shell reads specially, gets no note (even under LC_ALL=C).
 mkdir -p "$S/it's dir"; chmod 700 "$S/it's dir"
