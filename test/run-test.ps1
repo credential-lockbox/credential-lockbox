@@ -547,7 +547,8 @@ Assert-True (-not $r.Err.Contains($rlo)) "-To was printed raw: $($r.Err)"
 # the same way (agent-setup.sh's has_ctl set, issue #16), the ones past
 # U+FFFF (a tag, a musical format character) as one code point, not as their
 # surrogate halves. A character past U+FFFF that isn't one is unchanged.
-foreach ($cp in @(0x034F, 0x115F, 0x17B4, 0x180B, 0x2065, 0x206F, 0x2800, 0x3164, 0xFE0F, 0xFFA0, 0xFFF0, 0xFFF9, 0xFFFB, 0x1BCA0, 0x1D173, 0xE0001, 0xE0041, 0xE0FFF)) {
+# Both ends of each range.
+foreach ($cp in @(0x034F, 0x115F, 0x1160, 0x17B4, 0x17B5, 0x180B, 0x180F, 0x2065, 0x206F, 0x2800, 0x3164, 0xFE00, 0xFE0F, 0xFFA0, 0xFFF0, 0xFFF8, 0xFFF9, 0xFFFA, 0xFFFB, 0x1BCA0, 0x1BCA3, 0x1D173, 0x1D17A, 0xE0000, 0xE0041, 0xE0FFF)) {
   $c = [char]::ConvertFromUtf32($cp)
   $hex = $cp.ToString('X4')
   $r = Invoke-Handoff -Script $hk -ArgText "-To $(Q ('a' + $c + 'b'))"
@@ -557,6 +558,15 @@ foreach ($cp in @(0x034F, 0x115F, 0x17B4, 0x180B, 0x2065, 0x206F, 0x2800, 0x3164
 $r = Invoke-Handoff -Script $hk -ArgText "-To $(Q ('a' + [char]::ConvertFromUtf32(0x1F600) + 'b'))"
 Assert-Refusal 'a -To with U+1F600' 2 "(got 'a" $r
 Assert-True (-not ($r.Err.Contains('<U+1F600>') -or $r.Err.Contains('<U+D83D>') -or $r.Err.Contains('<U+DE00>'))) "U+1F600 was escaped: $($r.Err)"
+# Whole, not a half: exact where the child's stderr is UTF-8 (Windows
+# PowerShell 5.1 writes it in the console's code page).
+if (-not $OnWindows) { Assert-True ($r.Err.Contains("(got 'a" + [char]::ConvertFromUtf32(0x1F600) + "b')")) "U+1F600 was not printed whole: $($r.Err)" }
+# A lone surrogate, built in the child (a command line or a UTF-8 file can't
+# carry one): shown as <U+XXXX>, as nothing can print it.
+foreach ($cp in @(0xD800, 0xDFFF)) {
+  $hex = $cp.ToString('X4')
+  Assert-Refusal "a -To with a lone U+$hex" 2 "(got 'a<U+$hex>b')" (Invoke-Handoff -Script $hk -ArgText "-To ('a' + [char]0x$hex + 'b')")
+}
 Say 'ok (default-ignorables are shown as <U+XXXX>)'
 Say 'ok (bidi characters in paths and arguments are shown as <U+XXXX>)'
 Say 'ok (links and directories)'

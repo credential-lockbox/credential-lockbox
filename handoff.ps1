@@ -129,7 +129,7 @@ stdout is ONLY the base64 ciphertext; all prompts go to stderr.
   function Stop-Usage([string]$m) { [Console]::Error.WriteLine("handoff.ps1: $m"); Write-Usage; Exit-Handoff 2 }
   function Stop-Run([string]$m) { [Console]::Error.WriteLine("handoff.ps1: $m"); Exit-Handoff 1 }
   # Text from the user's folder, file names or command line, made safe to print
-  # (handoff.sh's has_ctl and qp): each control, bidi or invisible character
+  # (as handoff.sh's qp does): each control, bidi or invisible character
   # is shown as <U+XXXX>, so a name like u<U+202E>x can't reorder or hide part
   # of a message line. Those are C0, DEL, C1, U+2028-9, the bidi marks,
   # embeddings, overrides and isolates (U+061C, U+200E-F, U+202A-E,
@@ -139,7 +139,9 @@ stdout is ONLY the base64 ciphertext; all prompts go to stderr.
   # and variation selectors among them) and the blanks U+2800 and U+FFF9-B:
   # agent-setup.sh's has_ctl set, Unicode 15.0's Default_Ignorable_Code_Point
   # exactly (issue #16). A character past U+FFFF is a surrogate pair here, so
-  # it's read as one code point. Anything else is unchanged.
+  # it's read as one code point; a lone surrogate (an NTFS name can hold one)
+  # is shown as <U+XXXX> too, since no encoder can print it. Anything else is
+  # unchanged.
   function Format-Shown([string]$s) {
     if ($null -eq $s) { return $s }
     $sb = New-Object Text.StringBuilder
@@ -152,7 +154,7 @@ stdout is ONLY the base64 ciphertext; all prompts go to stderr.
           ($v -ge 0x200B -and $v -le 0x200F) -or ($v -ge 0x2028 -and $v -le 0x202E) -or ($v -ge 0x2060 -and $v -le 0x206F) -or
           $v -eq 0x2800 -or $v -eq 0x3164 -or ($v -ge 0xFE00 -and $v -le 0xFE0F) -or $v -eq 0xFEFF -or $v -eq 0xFFA0 -or
           ($v -ge 0xFFF0 -and $v -le 0xFFFB) -or ($v -ge 0x1BCA0 -and $v -le 0x1BCA3) -or ($v -ge 0x1D173 -and $v -le 0x1D17A) -or
-          ($v -ge 0xE0000 -and $v -le 0xE0FFF)) {
+          ($v -ge 0xE0000 -and $v -le 0xE0FFF) -or ($v -ge 0xD800 -and $v -le 0xDFFF)) {
         [void]$sb.Append('<U+' + $v.ToString('X4') + '>')
       } else { [void]$sb.Append($s, $i, $n) }
       $i += $n
