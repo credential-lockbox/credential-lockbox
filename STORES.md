@@ -25,7 +25,7 @@ A stock Muse has no off-disk store until the user connects one: its memory files
 
 ### Which store to start with
 
-The choice is the user's. This table is the way in: the stores tested on Muse, strongest first, and a file store for agents elsewhere (the rank in the next table), with how much each takes before the first credential and whether the app's Save can use it. The two rank-1 stores are the strongest. If the user wants the easiest start, Dropbox or Google Drive gets them going with the platform's ordinary Connect flow, with no connection to register. Their ranks are for an account used for the blobs alone: connected to the user's everyday account, the connection reaches everything in it, and the user is told and the choice recorded ("Reach" above). Whichever they choose, the store checklist ([`SETUP.md`](SETUP.md) step 6) runs before the first blob goes in.
+The choice is the user's. This table is the way in: the stores tested on Muse, strongest first (the rank in the next table), and a file store for agents elsewhere, with how much each takes before the first credential and whether the app's Save can use it. The user sees it as it is ([`SETUP.md`](SETUP.md) step 6), so its notes speak to them: "you" there is the user. The two rank-1 stores are the strongest. If the user wants the easiest start, Dropbox or Google Drive gets them going with the platform's ordinary Connect flow, with no connection to register. Their ranks are for an account used for the blobs alone: connected to the user's everyday account, the connection reaches everything in it, and the user is told and the choice recorded ("Reach" above). Whichever they choose, the store checklist ([`SETUP.md`](SETUP.md) step 6) runs before the first blob goes in.
 
 | Rank | Store | Getting started | Save from the app | Note |
 |---|---|---|---|---|
@@ -56,7 +56,7 @@ The ranks follow from the table, and match the numbered list under "In order of 
 - **Rank 2** meets all six in full, but its connection reaches a whole account.
 - **Rank 3** meets one requirement only partly. Within a rank, a store whose replaced blobs can't be purged ranks lower (History).
 
-A setup has one Lockbox Store ([`SETUP.md`](SETUP.md) step 6), so the choice holds for every label: a custom-connection store such as Upstash or the S3 front end leaves the app paste-only for every label, and its Save needs Dropbox, Google Drive or Notion ("Save from the app", below).
+A setup has one Lockbox Store ([`SETUP.md`](SETUP.md) step 6), so the choice holds for every label: a custom-connection store such as Upstash or the S3 front end leaves the app paste-only for every label: Save is offered only when the Lockbox Store is Dropbox, Google Drive or Notion ("Save from the app", below).
 
 The second table shows how each store behaves in practice: how Muse reaches it, what a replace and a delete leave behind, and what else its access opens.
 
