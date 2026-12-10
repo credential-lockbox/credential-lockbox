@@ -2066,8 +2066,8 @@ done
 # The payload shapes, one table shared with run-test.ps1 (payload-cases.json):
 # {name, payload or payload_base64 (bytes that aren't text, or raw UTF-8 that
 # a console could re-encode), exit, stderr_contains}. Each runs on stdin and
-# as FILE; an accepted one's blob must open with consume.py --check and
-# decrypt to the input's bytes (less a leading BOM and trailing LFs).
+# as FILE; an accepted one's blob must open with consume.py --check under its
+# own svc and decrypt to the input's bytes (less a leading BOM and trailing LFs).
 npc=$(jq length payload-cases.json)
 [ "$npc" -gt 0 ] || fail "payload-cases.json is empty"
 for i in $(seq 0 $(( npc - 1 ))); do
@@ -2082,6 +2082,8 @@ for i in $(seq 0 $(( npc - 1 ))); do
   c_exit=$(jq -r ".[$i].exit" payload-cases.json)
   c_msg=$(jq -r ".[$i].stderr_contains" payload-cases.json)
   if [ "$c_exit" = 0 ]; then
+    c_label=$(python3 -I -c 'import json, sys
+print(json.loads(open(sys.argv[1], "rb").read().decode("utf-8-sig"))["svc"])' "$S/pc-in")
     for how in stdin FILE; do
       if [ "$how" = stdin ]; then
         bash "$S/hd/handoff.sh" <"$S/pc-in" >"$S/out" 2>"$S/err" || { cat "$S/err" >&2; fail "payload case $c_name ($how): refused"; }
@@ -2091,7 +2093,7 @@ for i in $(seq 0 $(( npc - 1 ))); do
       grep -qF -- "$c_msg" "$S/err" || fail "payload case $c_name ($how): stderr lacks \"$c_msg\""
       [ "$(wc -l <"$S/out")" -eq 1 ] || fail "payload case $c_name ($how): stdout is not one line"
       no_dummy_in "$S/out" "$S/err"
-      consume --label example --check --blob-file "$S/out" >/dev/null 2>"$S/cerr" \
+      consume --label "$c_label" --check --blob-file "$S/out" >/dev/null 2>"$S/cerr" \
         || { cat "$S/cerr" >&2; fail "payload case $c_name ($how): consume.py --check refused the blob"; }
       # What handoff.sh encrypted, byte for byte: the input with a leading
       # UTF-8 byte-order mark dropped and its trailing line feeds dropped
@@ -2114,12 +2116,6 @@ open(sys.argv[2], "wb").write(b.rstrip(b"\n"))' "$S/pc-in" "$S/pc-want"
     expect_refusal "payload case $c_name (FILE)" "$c_exit" "$c_msg" bash "$S/hd/handoff.sh" "$S/pc-in" </dev/null
   fi
 done
-# Both ends of printable ASCII, spaces among them, are fine in svc and in
-# the label.
-l=' !a b~'
-printf '{"svc":"%s","password":"mk-Zq9"}' "$l" | bash "$S/hd/handoff.sh" >"$S/out" 2>"$S/err" || { cat "$S/err" >&2; fail "handoff.sh refused a printable ASCII svc"; }
-consume --label "$l" --check --blob-file "$S/out" >/dev/null 2>"$S/cerr" || { cat "$S/cerr" >&2; fail "consume.py refused a printable ASCII label"; }
-echo "ok (a printable ASCII svc with spaces is accepted, and its label opens it)"
 # The terminal read (stty -echo, then everything up to Ctrl-D) maps a NUL too:
 # a raw NUL typed at the prompt is refused, never encrypted shortened. A
 # pseudo-terminal from Python's pty, which types the payload, Enter and Ctrl-D,

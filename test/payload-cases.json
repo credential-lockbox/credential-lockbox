@@ -30,6 +30,12 @@
   "stderr_contains": "recipient: age1"
  },
  {
+  "name": "svcprintable",
+  "payload": "{\"svc\":\" !a b~\",\"password\":\"mk-Zq9\"}",
+  "exit": 0,
+  "stderr_contains": "recipient: age1"
+ },
+ {
   "name": "svcfirstnonascii",
   "payload": "{\"svc\":\"caf\u00e9\",\"password\":\"mk-Zq9\",\"svc\":\"example\"}",
   "exit": 0,
@@ -373,7 +379,7 @@
  },
  {
   "name": "svcnonasciiescaped",
-  "payload": "{\"svc\":\"caf\u00e9\",\"password\":\"mk-Zq9\"}",
+  "payload": "{\"svc\":\"caf\\u00e9\",\"password\":\"mk-Zq9\"}",
   "exit": 1,
   "stderr_contains": "\"svc\" can use only unaccented English letters (a-z, A-Z), digits, spaces and common punctuation, and not spaces alone. Use the exact label your agent gave you."
  },

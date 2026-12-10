@@ -659,7 +659,7 @@ sj=
 # credential field at all. And an "svc" that consume.py refuses as a --label
 # (issue #16): a character outside printable ASCII, or only spaces.
 # KNOWN_FIELDS is consume.py's DEFAULT_ENV_MAP's keys, and handoff.ps1's
-# $KnownFields; run-test.sh checks all three agree.
+# $KNOWN_FIELDS; run-test.sh and run-test.ps1 check that they agree.
 # jq prints only one of five fixed words, never anything from the payload.
 KNOWN_FIELDS='username password api_key_id api_key_secret token_id token_secret private_key app_id installation_id'
 fields=$(printf '%s' "$SECRET_JSON" | jq -r -s --arg known "$KNOWN_FIELDS" \
