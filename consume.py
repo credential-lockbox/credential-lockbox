@@ -319,7 +319,8 @@ def check_age() -> str:
     lines = out.stdout.decode("utf-8", "replace").strip().splitlines()
     if out.returncode != 0 or not lines:
         raise fail("age --version failed; install a working age: README.md, Installing age")
-    return "".join(ch for ch in lines[0] if " " <= ch <= "~")[:40]
+    version = "".join(ch for ch in lines[0] if " " <= ch <= "~")
+    return version.strip()[:40] or "(version unknown)"
 
 
 def check_age_header(raw: bytes) -> None:
