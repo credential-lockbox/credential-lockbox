@@ -892,12 +892,16 @@ $stub = Join-Path $S 'stub'
 New-Item -ItemType Directory -Path $stub | Out-Null
 $sep = [IO.Path]::PathSeparator
 $log = Join-Path $S 'age-env.log'
+# A version line with U+3164, U+FE0F, ESC and DEL in it, as bytes.
+$hidFile = Join-Path $S 'hidden-version.txt'
+[IO.File]::WriteAllBytes($hidFile, [byte[]](0x76, 0x39, 0x20, 0xE3, 0x85, 0xA4, 0xEF, 0xB8, 0x8F, 0x1B, 0x7F, 0x7E, 0x74, 0x65, 0x73, 0x74, 0x0A))
 function Write-Stub([string]$kind) {
   if ($OnWindows) {
     $f = Join-Path $stub 'age.cmd'
     switch ($kind) {
       'log'   { $t = "@echo off`r`nset >>`"$log`"`r`necho ARGV: %* >>`"$log`"`r`n`"$AgePath`" %*`r`n" }
       'fail'  { $t = "@echo off`r`nif `"%~1`"==`"--version`" (echo v9.9.9-test& exit /b 0)`r`nexit /b 1`r`n" }
+      'hidden' { $t = "@echo off`r`nif `"%~1`"==`"--version`" (type `"$hidFile`"& exit /b 0)`r`nexit /b 1`r`n" }
       'data'  { $t = "@echo off`r`nif `"%~1`"==`"--version`" (echo v9.9.9-test& exit /b 0)`r`nset X=`r`nset /p X=`r`nif defined X exit /b 1`r`nexit /b 0`r`n" }
     }
   } else {
@@ -905,6 +909,7 @@ function Write-Stub([string]$kind) {
     switch ($kind) {
       'log'   { $t = "#!/bin/sh`n{ env; echo `"ARGV: `$*`"; } >>'$log'`nexec '$AgePath' `"`$@`"`n" }
       'fail'  { $t = "#!/bin/sh`nif [ `"`$1`" = --version ]; then echo v9.9.9-test; exit 0; fi`nexit 1`n" }
+      'hidden' { $t = "#!/bin/sh`nif [ `"`$1`" = --version ]; then cat '$hidFile'; exit 0; fi`nexit 1`n" }
       'data'  { $t = "#!/bin/sh`nif [ `"`$1`" = --version ]; then echo v9.9.9-test; exit 0; fi`n[ `"`$(wc -c)`" = 0 ]`n" }
     }
   }
@@ -931,6 +936,23 @@ Write-Stub 'fail'
 Assert-Refusal 'an age that rejects the recipient' 1 'is not a valid age recipient: age v9.9.9-test did not accept it' (Invoke-Handoff -Script $hk -Pipe $PayFile -EnvSet @{ PATH = $stubPath })
 Write-Stub 'data'
 Assert-Refusal 'an age that fails to encrypt' 1 'age failed to encrypt (age v9.9.9-test)' (Invoke-Handoff -Script $hk -Pipe $PayFile -EnvSet @{ PATH = $stubPath })
+# A version line shows only its printable ASCII, as handoff.sh's does.
+Write-Stub 'hidden'
+Assert-Refusal 'hidden characters in the age version' 1 'is not a valid age recipient: age v9 ~test did not accept it' (Invoke-Handoff -Script $hk -Pipe $PayFile -EnvSet @{ PATH = $stubPath })
+$r = Invoke-Handoff -Script $hk -ArgText '-CheckSetup' -EnvSet @{ PATH = $stubPath }
+Assert-True (($r.Out -split "`r?`n") -ccontains 'PASS age: v9 ~test') "-CheckSetup with hidden characters in the age version: $($r.Out)"
+if ($OnWindows) {
+  $kgStub = Join-Path $stub 'age-keygen.cmd'
+  [IO.File]::WriteAllText($kgStub, "@echo off`r`nif `"%~1`"==`"--version`" (type `"$hidFile`"& exit /b 0)`r`nif `"%~1`"==`"-o`" (echo x>`"%~2`"& exit /b 0)`r`nexit /b 1`r`n", $Utf8)
+} else {
+  $kgStub = Join-Path $stub 'age-keygen'
+  [IO.File]::WriteAllText($kgStub, "#!/bin/sh`ncase `"`$1`" in --version) cat '$hidFile' ;; -o) echo x >`"`$2`" ;; *) exit 1 ;; esac`n", $Utf8)
+  [void](Invoke-Proc -Exe 'chmod' -Argv @('755', $kgStub))
+}
+$r = Invoke-Handoff -Script $hk -ArgText '-CheckSetup' -EnvSet @{ PATH = $stubPath }
+Assert-True (($r.Out -split "`r?`n") -ccontains 'PASS age-keygen: v9 ~test') "-CheckSetup with hidden characters in the age-keygen version: $($r.Out)"
+Remove-Item -LiteralPath $kgStub
+Say 'ok (the age and age-keygen versions show only printable ASCII)'
 
 # The caller's own tracing (Set-PSDebug -Trace 2 shows every assignment)
 # never prints the secret.

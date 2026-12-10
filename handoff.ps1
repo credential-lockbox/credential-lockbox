@@ -1,7 +1,8 @@
 # handoff.ps1 -- securely pass a secret to your AI agent's machine, from
 # Windows. The twin of handoff.sh: the same recipient file, rules and
 # messages, for Windows PowerShell 5.1 and PowerShell 7, with age.exe and
-# nothing else (no bash, Git or jq).
+# nothing else (no bash, Git or jq). One check is handoff.sh's alone: which
+# other accounts can change the recipient file.
 #
 # The plaintext never enters the chat: it is encrypted with age (X25519) on
 # THIS machine and only the ciphertext is pasted in. The matching private
@@ -261,12 +262,18 @@ stdout is ONLY the base64 ciphertext; all prompts go to stderr.
     } catch { return $null } finally { $p.Dispose() }
   }
 
+  # A tool's version, from Invoke-Age's OUT: its first line, printable ASCII
+  # only, so no hidden or control character in it reaches the terminal. As
+  # handoff.sh's version_line.
+  function Get-VersionLine([byte[]]$Out) {
+    $line = ((New-Object System.Text.UTF8Encoding $false).GetString($Out) -split "`r?`n")[0]
+    return ($line -creplace '[^\x20-\x7E]', '').Trim()
+  }
+
   # Read once, for the messages when age fails.
   $AgeVersion = ''
   $v = Invoke-Age '--version' $null
-  if ($null -ne $v) {
-    $AgeVersion = ((New-Object System.Text.UTF8Encoding $false).GetString($v.Out) -split "`r?`n")[0].Trim()
-  }
+  if ($null -ne $v) { $AgeVersion = Get-VersionLine $v.Out }
   if (-not $AgeVersion) { $AgeVersion = '(version unknown)' }
 
   # --- the agent's recipient, from handoff-NAME.age beside this script --------
@@ -544,7 +551,7 @@ public static class HandoffCheckCleanup {
       if ($null -ne $AgePath) {
         $v = Invoke-Age '--version' $null
         $ver = ''
-        if ($null -ne $v -and $v.Exit -eq 0) { $ver = ((New-Object System.Text.UTF8Encoding $false).GetString($v.Out) -split "`r?`n")[0].Trim() }
+        if ($null -ne $v -and $v.Exit -eq 0) { $ver = Get-VersionLine $v.Out }
         if ($ver) { Write-Check PASS age $ver; $haveAge = $true }
         else { Write-Check FAIL age "found at $(Format-Shown $AgePath), but 'age --version' did not run; reinstall age (README.md, Installing age)" }
       } else {
@@ -562,7 +569,7 @@ public static class HandoffCheckCleanup {
           $v = Invoke-Age '--version' $null $kg.Path
           $ver = 'made a throwaway identity'
           if ($null -ne $v -and $v.Exit -eq 0) {
-            $t = ((New-Object System.Text.UTF8Encoding $false).GetString($v.Out) -split "`r?`n")[0].Trim()
+            $t = Get-VersionLine $v.Out
             if ($t) { $ver = $t }
           }
           Write-Check PASS age-keygen $ver

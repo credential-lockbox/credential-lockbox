@@ -123,15 +123,18 @@ jobs:
           sudo install -o root -g root -m 600 \
             test/test-dummy-identity.txt "$RUNNER_TEMP/root-owned-key.txt"
           echo "HANDOFF_TEST_OTHER_OWNER_KEY=$RUNNER_TEMP/root-owned-key.txt" >> "$GITHUB_ENV"
-      - name: Key directories owned by another account and by root, for the key-directory checks
+      - name: Key directories owned by another account and by root, for the key-directory and recipient-file checks
         # Each holds the runner's own 0600 copy of the dummy key: one in a
         # directory owned by nobody (refused), one in a root-owned 0755
-        # directory (accepted).
+        # directory (accepted). Beside it, handoff.sh and a recipient file
+        # with the directory's owner, for handoff.sh's check of that file.
         run: |
           for d in other-owner-dir:nobody root-dir:root; do
             dir="$RUNNER_TEMP/${d%%:*}"
             sudo install -d -o "${d#*:}" -m 755 "$dir"
             sudo install -o "$(id -u)" -g "$(id -g)" -m 600 test/test-dummy-identity.txt "$dir/id.txt"
+            sudo install -o "${d#*:}" -m 644 test/handoff-test.age "$dir/handoff-other.age"
+            sudo install -o "${d#*:}" -m 755 handoff.sh "$dir/handoff.sh"
           done
           echo "HANDOFF_TEST_OTHER_OWNER_DIR=$RUNNER_TEMP/other-owner-dir" >> "$GITHUB_ENV"
           echo "HANDOFF_TEST_ROOT_DIR=$RUNNER_TEMP/root-dir" >> "$GITHUB_ENV"
@@ -648,12 +651,14 @@ jobs:
           sudo install -o root -g wheel -m 600 \
             test/test-dummy-identity.txt "$RUNNER_TEMP/root-owned-key.txt"
           echo "HANDOFF_TEST_OTHER_OWNER_KEY=$RUNNER_TEMP/root-owned-key.txt" >> "$GITHUB_ENV"
-      - name: Key directories owned by another account and by root, for the key-directory checks
+      - name: Key directories owned by another account and by root, for the key-directory and recipient-file checks
         run: |
           for d in other-owner-dir:nobody root-dir:root; do
             dir="$RUNNER_TEMP/${d%%:*}"
             sudo install -d -o "${d#*:}" -m 755 "$dir"
             sudo install -o "$(id -u)" -g "$(id -g)" -m 600 test/test-dummy-identity.txt "$dir/id.txt"
+            sudo install -o "${d#*:}" -m 644 test/handoff-test.age "$dir/handoff-other.age"
+            sudo install -o "${d#*:}" -m 755 handoff.sh "$dir/handoff.sh"
           done
           echo "HANDOFF_TEST_OTHER_OWNER_DIR=$RUNNER_TEMP/other-owner-dir" >> "$GITHUB_ENV"
           echo "HANDOFF_TEST_ROOT_DIR=$RUNNER_TEMP/root-dir" >> "$GITHUB_ENV"
