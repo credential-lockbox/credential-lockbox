@@ -833,10 +833,11 @@ end {
   # Exactly one JSON value, an object, carrying a non-empty string "svc" and
   # only string values (handoff.sh's jq filter), then the fields consume.py
   # refuses (its check_payload; handoff.sh's second jq filter): a NUL in any
-  # value, an empty credential field, no known credential field. With the
-  # strict UTF-8 below, this refuses every payload consume.py would refuse for
-  # its shape or fields, here, early, where the human can see why; only the
-  # label match is left to consume.py.
+  # value, an empty credential field, no known credential field; and an "svc"
+  # that consume.py refuses as a --label (issue #16). With the strict UTF-8
+  # below, this refuses every payload consume.py would refuse for its shape or
+  # fields, here, early, where the human can see why; only the label match is
+  # left to consume.py.
   #
   # One hand-written check, the same on 5.1 and 7, and no cmdlet ever gets the
   # plaintext: 5.1's Module Logging records cmdlet parameters in the event log,
@@ -915,6 +916,9 @@ end {
     # The values as consume.py sees them: a repeated key counts the last one.
     $known = $KNOWN_FIELDS.Split(' ')
     foreach ($v in $vals.Values) { if ($v.IndexOf([char]0) -ge 0) { return 'a value contains a NUL character (\u0000), aborting' } }
+    if ([regex]::IsMatch($svc, '[^\x20-\x7E]') -or $svc.Trim([char]0x20).Length -eq 0) {
+      return '"svc" can use only unaccented English letters (a-z, A-Z), digits, spaces and common punctuation, and not spaces alone. Use the exact label your agent gave you. Other fields, such as the password, can use any language. Aborting'
+    }
     foreach ($f in $known) { if ($vals.ContainsKey($f) -and $vals[$f].Length -eq 0) { return 'a credential field is empty, aborting' } }
     # The field names, for the note on unknown ones (names, never values).
     $script:PayloadKeys = @($vals.Keys)

@@ -1007,13 +1007,20 @@ expect_refusal "no --label" 1 "--label is required" \
   consume --check --blob-file blob-age.txt
 # A non-ASCII label is refused before decrypting, whatever the locale (#77):
 # argv and svc were decoded differently, so it could never match under some.
-expect_refusal "non-ASCII --label" 1 "--label must be ASCII" \
+expect_refusal "non-ASCII --label" 1 "--label must be printable ASCII" \
   consume --label 'svc-日本' --check --blob-file blob-age.txt
-expect_refusal "non-ASCII --label, C locale" 1 "--label must be ASCII" \
+expect_refusal "non-ASCII --label, C locale" 1 "--label must be printable ASCII" \
   env LC_ALL=C python3 -X utf8=0 -I ../consume.py --label 'svc-日本' --check --blob-file blob-age.txt
 # Before the key or the blob is read: neither exists here.
-expect_refusal "non-ASCII --label, before any read" 1 "--label must be ASCII" \
+expect_refusal "non-ASCII --label, before any read" 1 "--label must be printable ASCII" \
   env HANDOFF_PRIVKEY=/nonexistent/key python3 -I ../consume.py --label 'svc-日本' --check --blob-file "$S/no-such-blob"
+# So is one with a control character, or only spaces (issue #16), shown
+# escaped.
+for l in $'a\nb' $'\x01a' $'a\x1f' $'a\x1b[31m' $'a\x7f' ' ' '   '; do
+  expect_refusal "--label $(printf '%q' "$l")" 1 "--label must be printable ASCII and not only spaces, and '" \
+    env HANDOFF_PRIVKEY=/nonexistent/key python3 -I ../consume.py --label "$l" --check --blob-file "$S/no-such-blob"
+  ! LC_ALL=C grep -q '[[:cntrl:]]' "$S/err" || fail "the --label refusal printed a control character: $(LC_ALL=C cat -v "$S/err")"
+done
 printf '\377\376' > "$S/not-text.txt"
 expect_refusal "blob file not text" 1 "as text" \
   consume --label example --check --blob-file "$S/not-text.txt"
@@ -2107,6 +2114,12 @@ open(sys.argv[2], "wb").write(b.rstrip(b"\n"))' "$S/pc-in" "$S/pc-want"
     expect_refusal "payload case $c_name (FILE)" "$c_exit" "$c_msg" bash "$S/hd/handoff.sh" "$S/pc-in" </dev/null
   fi
 done
+# Both ends of printable ASCII, spaces among them, are fine in svc and in
+# the label.
+l=' !a b~'
+printf '{"svc":"%s","password":"mk-Zq9"}' "$l" | bash "$S/hd/handoff.sh" >"$S/out" 2>"$S/err" || { cat "$S/err" >&2; fail "handoff.sh refused a printable ASCII svc"; }
+consume --label "$l" --check --blob-file "$S/out" >/dev/null 2>"$S/cerr" || { cat "$S/cerr" >&2; fail "consume.py refused a printable ASCII label"; }
+echo "ok (a printable ASCII svc with spaces is accepted, and its label opens it)"
 # The terminal read (stty -echo, then everything up to Ctrl-D) maps a NUL too:
 # a raw NUL typed at the prompt is refused, never encrypted shortened. A
 # pseudo-terminal from Python's pty, which types the payload, Enter and Ctrl-D,
