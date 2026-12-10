@@ -375,55 +375,55 @@
   "name": "svcnonascii",
   "payload_base64": "eyJzdmMiOiJjYWbDqSIsInBhc3N3b3JkIjoibWstWnE5In0=",
   "exit": 1,
-  "stderr_contains": "\"svc\" can use only unaccented English letters (a-z, A-Z), digits, spaces and common punctuation, and not spaces alone. Use the exact label your agent gave you."
+  "stderr_contains": "\"svc\" can use only unaccented English letters (a-z, A-Z), digits, spaces and common punctuation, and not spaces alone. Use the exact label your agent gave you. If it looks right, type it by hand instead of pasting it. Other fields, such as the password, can use any language. Aborting"
  },
  {
   "name": "svcnonasciiescaped",
   "payload": "{\"svc\":\"caf\\u00e9\",\"password\":\"mk-Zq9\"}",
   "exit": 1,
-  "stderr_contains": "\"svc\" can use only unaccented English letters (a-z, A-Z), digits, spaces and common punctuation, and not spaces alone. Use the exact label your agent gave you."
+  "stderr_contains": "\"svc\" can use only unaccented English letters (a-z, A-Z), digits, spaces and common punctuation, and not spaces alone. Use the exact label your agent gave you. If it looks right, type it by hand instead of pasting it. Other fields, such as the password, can use any language. Aborting"
  },
  {
   "name": "svcfirstcontrol",
   "payload": "{\"svc\":\"\\u0001example\",\"password\":\"mk-Zq9\"}",
   "exit": 1,
-  "stderr_contains": "\"svc\" can use only unaccented English letters (a-z, A-Z), digits, spaces and common punctuation, and not spaces alone. Use the exact label your agent gave you."
+  "stderr_contains": "\"svc\" can use only unaccented English letters (a-z, A-Z), digits, spaces and common punctuation, and not spaces alone. Use the exact label your agent gave you. If it looks right, type it by hand instead of pasting it. Other fields, such as the password, can use any language. Aborting"
  },
  {
   "name": "svclastcontrol",
   "payload": "{\"svc\":\"example\\u001f\",\"password\":\"mk-Zq9\"}",
   "exit": 1,
-  "stderr_contains": "\"svc\" can use only unaccented English letters (a-z, A-Z), digits, spaces and common punctuation, and not spaces alone. Use the exact label your agent gave you."
+  "stderr_contains": "\"svc\" can use only unaccented English letters (a-z, A-Z), digits, spaces and common punctuation, and not spaces alone. Use the exact label your agent gave you. If it looks right, type it by hand instead of pasting it. Other fields, such as the password, can use any language. Aborting"
  },
  {
   "name": "svcnewline",
   "payload": "{\"svc\":\"example\\n\",\"password\":\"mk-Zq9\"}",
   "exit": 1,
-  "stderr_contains": "\"svc\" can use only unaccented English letters (a-z, A-Z), digits, spaces and common punctuation, and not spaces alone. Use the exact label your agent gave you."
+  "stderr_contains": "\"svc\" can use only unaccented English letters (a-z, A-Z), digits, spaces and common punctuation, and not spaces alone. Use the exact label your agent gave you. If it looks right, type it by hand instead of pasting it. Other fields, such as the password, can use any language. Aborting"
  },
  {
   "name": "svcdel",
   "payload": "{\"svc\":\"exam\\u007fple\",\"password\":\"mk-Zq9\"}",
   "exit": 1,
-  "stderr_contains": "\"svc\" can use only unaccented English letters (a-z, A-Z), digits, spaces and common punctuation, and not spaces alone. Use the exact label your agent gave you."
+  "stderr_contains": "\"svc\" can use only unaccented English letters (a-z, A-Z), digits, spaces and common punctuation, and not spaces alone. Use the exact label your agent gave you. If it looks right, type it by hand instead of pasting it. Other fields, such as the password, can use any language. Aborting"
  },
  {
   "name": "svcastral",
   "payload": "{\"svc\":\"example\ud83d\ude00\",\"password\":\"mk-Zq9\"}",
   "exit": 1,
-  "stderr_contains": "\"svc\" can use only unaccented English letters (a-z, A-Z), digits, spaces and common punctuation, and not spaces alone. Use the exact label your agent gave you."
+  "stderr_contains": "\"svc\" can use only unaccented English letters (a-z, A-Z), digits, spaces and common punctuation, and not spaces alone. Use the exact label your agent gave you. If it looks right, type it by hand instead of pasting it. Other fields, such as the password, can use any language. Aborting"
  },
  {
   "name": "svcspaces",
   "payload": "{\"svc\":\"  \",\"password\":\"mk-Zq9\"}",
   "exit": 1,
-  "stderr_contains": "\"svc\" can use only unaccented English letters (a-z, A-Z), digits, spaces and common punctuation, and not spaces alone. Use the exact label your agent gave you."
+  "stderr_contains": "\"svc\" can use only unaccented English letters (a-z, A-Z), digits, spaces and common punctuation, and not spaces alone. Use the exact label your agent gave you. If it looks right, type it by hand instead of pasting it. Other fields, such as the password, can use any language. Aborting"
  },
  {
   "name": "svclastnonascii",
   "payload": "{\"svc\":\"example\",\"password\":\"mk-Zq9\",\"svc\":\"caf\u00e9\"}",
   "exit": 1,
-  "stderr_contains": "\"svc\" can use only unaccented English letters (a-z, A-Z), digits, spaces and common punctuation, and not spaces alone. Use the exact label your agent gave you."
+  "stderr_contains": "\"svc\" can use only unaccented English letters (a-z, A-Z), digits, spaces and common punctuation, and not spaces alone. Use the exact label your agent gave you. If it looks right, type it by hand instead of pasting it. Other fields, such as the password, can use any language. Aborting"
  },
  {
   "name": "emptyknown",

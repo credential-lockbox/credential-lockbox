@@ -56,7 +56,7 @@ def main(identity, blob_file):
         msg = refusal(consume.check_key_dir, identity)
     finally:
         os.stat = real_stat
-    if not msg or "is owned by another account" not in msg:
+    if not msg or f"is owned by another account (uid {os.geteuid() + 4242});" not in msg:
         fail("other-owner: a key directory owned by another account wasn't refused: %r" % msg)
     print("ok: other-owner")
 

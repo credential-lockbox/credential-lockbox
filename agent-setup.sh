@@ -162,6 +162,14 @@ has_ctl() {
 qp() {
   ( LC_ALL=C; printf '%q' "$1" )
 }
+# The uid that owns a file, for a refusal to name: GNU stat first, BSD's if
+# that isn't understood.
+owner_uid() {  # FILE
+  local u
+  u=$(stat -c %u -- "$1" 2>/dev/null) || u=$(stat -f %u -- "$1" 2>/dev/null) || u=""
+  case "$u" in ''|*[!0-9]*) u=unknown ;; esac
+  printf '%s' "$u"
+}
 # A path shown as it is when every byte is printable ASCII (so a plain path
 # reads as before), and as qp shows it otherwise, as is one that starts $'
 # (a relative path written to look like an escaped one). The range is safe
@@ -278,7 +286,7 @@ recipient_of() {  # FILE
     echo "key file at $(qp "$f") is mode $mode; it must be owner-only (0600). Refusing." >&2
     return 1
   fi
-  [ -O "$f" ] || { echo "key file at $(qp "$f") is not owned by this user. Refusing." >&2; return 1; }
+  [ -O "$f" ] || { echo "key file at $(qp "$f") is not owned by this user (its owner is uid $(owner_uid "$f")). Refusing." >&2; return 1; }
   # One bounded read, as handoff.sh reads a recipient file, and every check
   # below is on what was read: a file swapped after the checks above can't
   # bring back an unbounded read, and the size is that of the bytes read.
@@ -391,7 +399,7 @@ key_dir_unsafe_msg() {  # DIR
   me=$(id -u)
   other=$(find "$q/." -prune ! -user 0 ! -user "$me" -print 2>/dev/null) || other=
   if [ -n "$other" ]; then
-    printf "the key's directory %s is owned by another account; stop and report it to the user: the key belongs in a directory only this account can write (SETUP.md step 1)" "$(qp "$d")"
+    printf "the key's directory %s is owned by another account (uid %s); stop and report it to the user: the key belongs in a directory only this account can write (SETUP.md step 1)" "$(qp "$d")" "$(owner_uid "$q/.")"
     return 0
   fi
   writable=$(find "$q/." -prune \( -perm -0020 -o -perm -0002 \) -print 2>/dev/null) || writable=

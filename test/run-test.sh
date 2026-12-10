@@ -1098,6 +1098,22 @@ else
 fi
 expect_refusal "missing key" 1 "cannot read private key" \
   env HANDOFF_PRIVKEY="$S/no-such-key.txt" python3 ../consume.py --label example --check --blob-file blob-age.txt
+# A path is shown with every character outside printable ASCII escaped (issue
+# #16): Python's repr leaves U+3164, U+FE0F and U+115F as they are. The grep
+# covers the messages no test here reaches.
+for ch in $'\xe3\x85\xa4:\\u3164' $'\xef\xb8\x8f:\\ufe0f' $'\xe1\x85\x9f:\\u115f' $'\xc3\xa9:\\xe9'; do
+  raw=${ch%%:*}; esc=${ch#*:}
+  expect_refusal "a missing key with $esc in its path" 1 "cannot read private key at '$S/a${esc}b.txt'" \
+    env PYTHONUTF8=1 HANDOFF_PRIVKEY="$S/a${raw}b.txt" python3 ../consume.py --label example --check --blob-file blob-age.txt
+  ! LC_ALL=C grep -qF "$raw" "$S/err" || fail "consume.py printed $esc in a path raw"
+done
+! grep -nE '!r[:}]|repr\(' ../consume.py || fail "consume.py shows a value with repr, which leaves some invisible characters raw (use !a)"
+# Nor does the chmod advice put such a path in a command to paste.
+hd2="$S/k"$'\xe3\x85\xa4'"x"; mkdir "$hd2"; cp "$TMPKEY" "$hd2/id.txt"; chmod 600 "$hd2/id.txt"; chmod 770 "$hd2"
+expect_refusal "a group-writable key directory with a hidden character" 1 "is writable by others (mode 0770); stop and report it to the user, who removes group and other write access with chmod go-w by hand" \
+  env PYTHONUTF8=1 HANDOFF_PRIVKEY="$hd2/id.txt" python3 ../consume.py --label example --check --blob-file blob-age.txt
+! LC_ALL=C grep -qF $'\xe3\x85\xa4' "$S/err" || fail "consume.py's chmod advice printed a hidden character raw"
+rm -rf "$hd2"
 # A key file owned by another user is refused, even at mode 0600. It needs a
 # file this account doesn't own, so: $HANDOFF_TEST_OTHER_OWNER_KEY if set (CI
 # makes a root-owned 0600 copy of the dummy key), else a root-owned,
@@ -1113,8 +1129,10 @@ if [ "$(id -u)" != 0 ]; then
   done
 fi
 if [ -n "$other_owner" ]; then
-  expect_refusal "a key owned by another user ($other_owner)" 1 "is not owned by this user" \
+  expect_refusal "a key owned by another user ($other_owner)" 1 "is not owned by this user (its owner is uid $(stat_of %u "$other_owner")). Refusing." \
     env HANDOFF_PRIVKEY="$other_owner" python3 ../consume.py --label example --check --blob-file blob-age.txt
+  expect_refusal "--fingerprint of a key owned by another user" 1 "is not owned by this user (its owner is uid $(stat_of %u "$other_owner")). Refusing." \
+    bash ../agent-setup.sh --fingerprint "$other_owner"
 else
   echo "skip: no owner-only file owned by another user, the key-owner refusal wasn't tested"
 fi
@@ -1126,17 +1144,18 @@ fi
 # account's own 0600 copy of the dummy key.
 od=${HANDOFF_TEST_OTHER_OWNER_DIR-}; rd=${HANDOFF_TEST_ROOT_DIR-}
 if [ "$(id -u)" != 0 ] && [ -n "$od" ] && [ -n "$rd" ] && [ -f "$od/id.txt" ] && [ -f "$rd/id.txt" ]; then
-  expect_refusal "consume.py with a key directory owned by another account" 1 "the key's directory '$od' is owned by another account; stop and report it to the user: the key belongs in a directory only this account can write" \
+  byother="is owned by another account (uid $(stat_of %u "$od"));"
+  expect_refusal "consume.py with a key directory owned by another account" 1 "the key's directory '$od' $byother stop and report it to the user: the key belongs in a directory only this account can write" \
     env HANDOFF_PRIVKEY="$od/id.txt" python3 ../consume.py --label example --check --blob-file blob-age.txt
-  expect_refusal "--rotate in a key directory owned by another account" 1 "the key's directory $od is owned by another account" \
+  expect_refusal "--rotate in a key directory owned by another account" 1 "the key's directory $od $byother" \
     env HANDOFF_PRIVKEY="$od/id.txt" bash ../agent-setup.sh --rotate
   env HANDOFF_PRIVKEY="$od/id.txt" bash ../agent-setup.sh --check-setup >"$S/out" 2>"$S/err" && fail "--check-setup passed a key directory owned by another account"
-  grep -q "^FAIL identity: the key's directory $od is owned by another account" "$S/out" \
+  grep -qF "FAIL identity: the key's directory $od $byother" "$S/out" \
     || fail "--check-setup didn't fail a key directory owned by another account: $(grep identity "$S/out")"
   ln -s "$od" "$S/odlink"
-  expect_refusal "consume.py through a symlink to another account's key directory" 1 "is owned by another account" \
+  expect_refusal "consume.py through a symlink to another account's key directory" 1 "$byother" \
     env HANDOFF_PRIVKEY="$S/odlink/id.txt" python3 ../consume.py --label example --check --blob-file blob-age.txt
-  expect_refusal "--rotate through a symlink to another account's key directory" 1 "is owned by another account" \
+  expect_refusal "--rotate through a symlink to another account's key directory" 1 "$byother" \
     env HANDOFF_PRIVKEY="$S/odlink/id.txt" bash ../agent-setup.sh --rotate
   rm "$S/odlink"
   env HANDOFF_PRIVKEY="$rd/id.txt" python3 ../consume.py --label example --check --blob-file blob-age.txt >/dev/null 2>"$S/err" \
@@ -2705,11 +2724,21 @@ sys.argv = ["consume.py", "--label", "example", "--rewrap", "--blob-file", sys.a
 exec(compile(open("../consume.py").read(), "consume.py", "exec"), {"__name__": "__main__"})
 ' "$4" "$1" "$2" "$3"
 }
+# A hidden character in the blob file's path, or its directory's: escaped,
+# and no command to paste.
+hb="$ST/h"$'\xe3\x85\xa4'; mkdir "$hb"; cp blob-age.txt "$hb/b.txt"; chmod 700 "$hb"; chmod 660 "$hb/b.txt"
+for w in file directory; do
+  expect_refusal "--rewrap, a group-writable blob $w with a hidden character in its path" 1 "who removes group and other write access with chmod go-w by hand" \
+    rk env PYTHONUTF8=1 python3 ../consume.py --label example --rewrap --blob-file "$hb/b.txt"
+  ! LC_ALL=C grep -qF $'\xe3\x85\xa4' "$S/err" || fail "--rewrap's chmod advice for the blob $w printed a hidden character raw"
+  chmod 600 "$hb/b.txt"; chmod 770 "$hb"
+done
+rm -rf "$hb"
 mkdir -p "$ST/own"; cp blob-age.txt "$ST/own/b.txt"; chmod 700 "$ST/own"; chmod 600 "$ST/own/b.txt"
 movemsg="stop and report it to the user: a blob file belongs in a store only this account can write"
-expect_refusal "--rewrap of a blob file owned by another account" 1 "the blob file $(bq "$ST/own/b.txt" "$RST/own/b.txt") is owned by another account; $movemsg" \
+expect_refusal "--rewrap of a blob file owned by another account" 1 "the blob file $(bq "$ST/own/b.txt" "$RST/own/b.txt") is owned by another account (uid 65534); $movemsg" \
   rk_stat "$RST/own/b.txt" 65534 600 "$ST/own/b.txt"
-expect_refusal "--rewrap in a directory owned by another account" 1 "the blob file's directory $(bq "$ST/own" "$RST/own") is owned by another account; $movemsg" \
+expect_refusal "--rewrap in a directory owned by another account" 1 "the blob file's directory $(bq "$ST/own" "$RST/own") is owned by another account (uid 65534); $movemsg" \
   rk_stat "$RST/own" 65534 755 "$ST/own/b.txt"
 cmp -s blob-age.txt "$ST/own/b.txt" || fail "a --rewrap refused for its owner changed the blob file"
 if [ "$(id -u)" != 0 ]; then
