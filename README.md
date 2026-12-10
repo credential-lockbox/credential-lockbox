@@ -159,7 +159,7 @@ Your agent tells you which release to use (the one its own scripts come from) an
 ## Platform
 
 - **Your side, Linux and macOS:** `handoff.sh`, with bash (written for macOS's own `/bin/bash` too), `age` and `jq`.
-- **Your side, Windows:** `handoff.ps1`, with Windows PowerShell 5.1 or PowerShell 7 and `age.exe`. It is `handoff.sh`'s twin: the same recipient file, rules and messages.
+- **Your side, Windows:** `handoff.ps1`, with Windows PowerShell 5.1 or PowerShell 7 and `age.exe`. It is `handoff.sh`'s twin: the same recipient file, rules and messages, except that it doesn't check which other accounts can change the recipient file.
 - **The agent's side, Linux and macOS:** `agent-setup.sh` and `consume.py`. They rely on Unix file ownership and modes and on `exec`, so there is no Windows version of the agent's side. On macOS, a fetched store's labels are staged again during a rotation instead of rewrapped, unless the user chose a place for the rewrap's file ([`ROTATION.md`](ROTATION.md) step 4).
 - **Phones:** untested ([`INSTALL-options.md`](INSTALL-options.md)).
 - **Your side, in Muse (an option):** the app in [credential-lockbox/credential-lockbox-muse](https://github.com/credential-lockbox/credential-lockbox-muse), a Muse Space your Muse builds from that repository, which encrypts in the page on your device. The script stays the default: with the app, the agent built the program you encrypt with (invariant 6). Your Muse offers it only as a choice you make in chat, and [`SETUP.md`](SETUP.md), “The app as the user's side”, says what holds for it.

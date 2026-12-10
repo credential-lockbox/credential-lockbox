@@ -14,7 +14,7 @@ Cautions specific to a phone, whichever way you run it:
 
 ## WSL, or Git Bash (untested), on Windows
 
-In [WSL](https://learn.microsoft.com/en-us/windows/wsl/install), you can run `handoff.sh` instead of `handoff.ps1`: follow [`INSTALL-linux-macos.md`](INSTALL-linux-macos.md) inside the WSL distribution. In [Git Bash](https://gitforwindows.org/), which nothing here has been tested on, `handoff.sh` would need `age.exe` and `jq.exe` on `PATH` (`winget install --id FiloSottile.age` and `winget install --id jqlang.jq`), since the package managers in `INSTALL-linux-macos.md` don't exist there.
+In [WSL](https://learn.microsoft.com/en-us/windows/wsl/install), you can run `handoff.sh` instead of `handoff.ps1`: follow [`INSTALL-linux-macos.md`](INSTALL-linux-macos.md) inside the WSL distribution. Keep the script and the recipient file in your Linux home folder, not on a Windows drive (`/mnt/c`): files there usually show as writable by everyone, whatever `chmod` says, and `handoff.sh` refuses such a recipient file. In [Git Bash](https://gitforwindows.org/), which nothing here has been tested on, `handoff.sh` would need `age.exe` and `jq.exe` on `PATH` (`winget install --id FiloSottile.age` and `winget install --id jqlang.jq`), since the package managers in `INSTALL-linux-macos.md` don't exist there.
 
 ## A release binary of age, and checking it
 

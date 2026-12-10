@@ -79,6 +79,12 @@ qp() {
   ( LC_ALL=C; printf '%q' "$1" )
 }
 
+# A tool's version, for a message: its first line, printable ASCII only, so no
+# hidden or control character in it reaches the terminal. As consume.py's.
+version_line() {  # TEXT
+  ( LC_ALL=C; v=${1%%$'\n'*}; printf '%s' "${v//[! -~]/}" )
+}
+
 usage() {
   cat >&2 <<'USAGE'
 Usage:
@@ -157,6 +163,7 @@ if [ "$mode" = encrypt ]; then
   command -v jq >/dev/null 2>&1 \
     || { echo "handoff.sh: jq not found. Install jq 1.6 or newer (README.md, Installing age, lists it beside age)" >&2; exit 1; }
   jq_version=$(jq --version 2>/dev/null) || jq_version=
+  jq_version=$(version_line "$jq_version")
   jq_re='^jq-([0-9]+)\.([0-9]+)'
   if [[ "$jq_version" =~ $jq_re ]] \
      && { [ "${BASH_REMATCH[1]}" -gt 1 ] || { [ "${BASH_REMATCH[1]}" -eq 1 ] && [ "${BASH_REMATCH[2]}" -ge 6 ]; }; }; then
@@ -173,6 +180,7 @@ if [ "$mode" != check-setup ]; then   # --check-setup reports a missing age itse
   # Read once, for the messages when age fails. Every age run gets an
   # environment of only PATH (never AGE_PASSPHRASE, AGEDEBUG and the like).
   age_version=$(env -i PATH="${PATH-}" age --version 2>/dev/null | head -n 1) || age_version=
+  age_version=$(version_line "$age_version")
   [ -n "$age_version" ] || age_version="(version unknown)"
 fi
 
@@ -231,7 +239,7 @@ check_setup() {
 
   # age: found, and it runs.
   if p=$(command -v age 2>/dev/null) && [ -n "$p" ]; then
-    if v=$(env -i PATH="${PATH-}" age --version </dev/null 2>/dev/null | head -n 1) && [ -n "$v" ]; then
+    if v=$(env -i PATH="${PATH-}" age --version </dev/null 2>/dev/null | head -n 1) && v=$(version_line "$v") && [ -n "$v" ]; then
       cs_out PASS age "$v"; have_age=1
     else
       cs_out FAIL age "found at $(qp "$p"), but 'age --version' did not run; reinstall age (README.md, Installing age)"
@@ -244,6 +252,7 @@ check_setup() {
   if p=$(command -v age-keygen 2>/dev/null) && [ -n "$p" ]; then
     if env -i PATH="${PATH-}" age-keygen -o "$cs_tmp/id.txt" </dev/null >/dev/null 2>&1 && [ -s "$cs_tmp/id.txt" ]; then
       v=$(env -i PATH="${PATH-}" age-keygen --version </dev/null 2>/dev/null | head -n 1)
+      v=$(version_line "$v")
       cs_out PASS age-keygen "${v:-made a throwaway identity}"; have_keygen=1
     else
       cs_out FAIL age-keygen "found at $(qp "$p"), but it did not make an identity; reinstall age"
@@ -256,6 +265,7 @@ check_setup() {
   payload='{"svc":"check","password":"pässwörd-ü-日本"}'
   if command -v jq >/dev/null 2>&1; then
     v=$(jq --version </dev/null 2>/dev/null) || v=
+    v=$(version_line "$v")
     jq_re='^jq-([0-9]+)\.([0-9]+)'
     if [[ "$v" =~ $jq_re ]] \
        && { [ "${BASH_REMATCH[1]}" -gt 1 ] || { [ "${BASH_REMATCH[1]}" -eq 1 ] && [ "${BASH_REMATCH[2]}" -ge 6 ]; }; }; then
@@ -394,6 +404,41 @@ case "$cdir" in /dev|/dev/fd|/proc/*/fd) no_path ;; esac
 keyfile=${dir%/}/handoff-$to.age
 
 no_key() { echo "handoff.sh: $1" >&2; exit 1; }
+# The recipient file must be one no other account can change: whoever can
+# write it can put their own recipient there. Owned by this user or root, and
+# writable by neither its group nor others. One exception: Ubuntu and Debian
+# save files group-writable by default (umask 002), the group being the user's
+# own, so a group with the user's name and nobody else in it is fine (not with
+# an access control list, ls's +, where the group's w can be another
+# account's). ls -n, because it's POSIX and reads the mode and owner at once.
+# Not on Windows (Git Bash), where the mode and owner shown aren't the real
+# access; handoff.ps1 has no such check either.
+check_recipient_owner() {
+  local perms uid gid rest me line name members own
+  case "$(uname -s 2>/dev/null)" in MINGW*|MSYS*|CYGWIN*) return 0 ;; esac
+  own="keep handoff.sh in a folder only you can write, save the agent's recipient beside it yourself, then compare --fingerprint with the recipient the agent reports"
+  # shellcheck disable=SC2012  # only the fields before the name are read
+  rest=$(LC_ALL=C ls -ldn -- "$keyfile" 2>/dev/null | LC_ALL=C awk 'NR == 1 { print $1 " " $3 " " $4 }') || rest=
+  perms=${rest%% *}; gid=${rest##* }; uid=${rest#* }; uid=${uid%% *}
+  me=$(id -u 2>/dev/null) || me=
+  case "$uid" in ''|*[!0123456789]*) me= ;; esac
+  [ -n "$me" ] || no_key "cannot tell who owns $(qp "$keyfile"): check that ls and id work here"
+  [ "$uid" = "$me" ] || [ "$uid" = 0 ] \
+    || no_key "$(qp "$keyfile") is owned by another account (uid $uid), which could change the recipient: $own"
+  case "$perms" in
+    ?????w??[!w]*) ;;        # the group can write it: whose group, below
+    ?????[!w]??[!w]*) return 0 ;;
+    *) gid= ;;               # others can
+  esac
+  case "$perms" in *+) gid= ;; esac
+  if [ -n "$gid" ] && line=$(getent group "$gid" 2>/dev/null); then
+    name=${line%%:*}; members=${line##*:}
+    if [ "$name" = "$(id -un 2>/dev/null)" ] && { [ -z "$members" ] || [ "$members" = "$name" ]; }; then return 0; fi
+  fi
+  [ "$uid" = "$me" ] \
+    || no_key "$(qp "$keyfile") can be changed by other accounts on this computer ($perms): $own"
+  no_key "$(qp "$keyfile") can be changed by other accounts on this computer ($perms): remove their access (in its folder, run chmod go-w handoff-$to.age), then compare --fingerprint with the recipient the agent reports, in case the file was changed. If chmod makes no difference (a Windows drive in WSL: use your Linux home folder instead), $own"
+}
 # The recipient file: found, read, and its shape checked. Sets RECIPIENT;
 # a refusal is no_key (exit 1). --check-setup runs it in a subshell when
 # there is no age to ask about the checksum.
@@ -451,6 +496,7 @@ load_recipient() {
     no_key "no recipient file for '$to': $(qp "$keyfile") doesn't exist. Save the agent's recipient there (SETUP.md, setup step 3), or name another agent with --to NAME"
   fi
   [ -f "$keyfile" ] || no_key "$(qp "$keyfile") is not a regular file"
+  check_recipient_owner
   # One bounded read, and the size checked on what was read: a file swapped
   # after the check above can't bring back an unbounded read.
   # (The x keeps $(...) from dropping trailing newlines before they're counted,
