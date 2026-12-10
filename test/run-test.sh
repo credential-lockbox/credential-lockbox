@@ -930,13 +930,14 @@ if [ "$(id -u)" = 0 ]; then
     done
   done
   set --
-  # Root with another primary group: a directory of that group is its own.
-  chmod 700 "$SW/k"
-  if chgrp 8 "$SW/k" 2>/dev/null; then
+  # Root with another primary group: a directory of that group, or of root's,
+  # is its own.
+  for g in 8 0; do
+    chmod 700 "$SW/k"; chgrp "$g" "$SW/k" 2>/dev/null || continue
     chmod 770 "$SW/k"
-    expect_refusal "as root with group 8, --rotate with a key directory of that group" 1 "who runs: chmod -- go-w" \
+    expect_refusal "as root with group 8, --rotate with a key directory of group $g" 1 "who runs: chmod -- go-w" \
       env HANDOFF_PRIVKEY="$SW/k/id.txt" python3 -I -c 'import os, sys; os.setgid(8); os.execvp(sys.argv[1], sys.argv[1:])' bash ../agent-setup.sh --rotate
-  fi
+  done
   chgrp 0 "$SW/k"; chmod g-s "$SW/k"
 fi
 chmod 700 "$SW/k"
