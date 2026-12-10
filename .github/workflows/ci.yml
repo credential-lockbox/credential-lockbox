@@ -481,6 +481,10 @@ jobs:
           [ "$(yq -r '[.jobs.publish.steps[] | select(.uses == "actions/checkout@*")] | length' .github/workflows/release.yml)" = 1 ] || { echo "the publish job has no single checkout"; exit 1; }
           [ "$(yq -r '.jobs.publish.steps[] | select(.uses == "actions/checkout@*") | .with."sparse-checkout"' .github/workflows/release.yml)" = .github/scripts ] || { echo "the publish job doesn't check out .github/scripts"; exit 1; }
           [ "$(yq -r '.jobs.publish.steps[] | select(.uses == "actions/checkout@*") | .with."persist-credentials"' .github/workflows/release.yml)" = false ] || { echo "the publish job's checkout keeps its credentials"; exit 1; }
+          [ "$(yq -r '.jobs.publish.steps[] | select(.uses == "actions/checkout@*") | .with.ref' .github/workflows/release.yml)" = null ] || { echo "the publish job's checkout names a ref: it must be the tagged commit build checked"; exit 1; }
+          co=$(yq -r '.jobs.publish.steps | to_entries | .[] | select(.value.uses == "actions/checkout@*") | .key' .github/workflows/release.yml)
+          rf=$(yq -r '.jobs.publish.steps | to_entries | .[] | select(.value.name == "Refuse if the release already exists") | .key' .github/workflows/release.yml)
+          [ "$co" -lt "$rf" ] || { echo "the publish job's checkout comes after the release-exists step"; exit 1; }
       - name: The install pages' verify markers are enforced (a missing or unclosed pair fails)
         run: |
           fence=$(printf "\140\140\140sh")
