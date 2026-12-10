@@ -917,7 +917,7 @@ end {
     $known = $KNOWN_FIELDS.Split(' ')
     foreach ($v in $vals.Values) { if ($v.IndexOf([char]0) -ge 0) { return 'a value contains a NUL character (\u0000), aborting' } }
     if ([regex]::IsMatch($svc, '[^\x20-\x7E]') -or $svc.Trim([char]0x20).Length -eq 0) {
-      return '"svc" can use only unaccented English letters (a-z, A-Z), digits, spaces and common punctuation, and not spaces alone. Use the exact label your agent gave you. Other fields, such as the password, can use any language. Aborting'
+      return '"svc" can use only unaccented English letters (a-z, A-Z), digits, spaces and common punctuation, and not spaces alone. Use the exact label your agent gave you. If it looks right, type it by hand instead of pasting it. Other fields, such as the password, can use any language. Aborting'
     }
     foreach ($f in $known) { if ($vals.ContainsKey($f) -and $vals[$f].Length -eq 0) { return 'a credential field is empty, aborting' } }
     # The field names, for the note on unknown ones (names, never values).

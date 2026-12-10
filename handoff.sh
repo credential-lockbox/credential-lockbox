@@ -672,7 +672,7 @@ fields=$(printf '%s' "$SECRET_JSON" | jq -r -s --arg known "$KNOWN_FIELDS" \
 case "$fields" in
   ok) ;;
   nul) printf '%s\n' 'handoff.sh: a value contains a NUL character (\u0000), aborting' >&2; exit 1 ;;
-  svc) echo 'handoff.sh: "svc" can use only unaccented English letters (a-z, A-Z), digits, spaces and common punctuation, and not spaces alone. Use the exact label your agent gave you. Other fields, such as the password, can use any language. Aborting' >&2; exit 1 ;;
+  svc) echo 'handoff.sh: "svc" can use only unaccented English letters (a-z, A-Z), digits, spaces and common punctuation, and not spaces alone. Use the exact label your agent gave you. If it looks right, type it by hand instead of pasting it. Other fields, such as the password, can use any language. Aborting' >&2; exit 1 ;;
   empty) echo "handoff.sh: a credential field is empty, aborting" >&2; exit 1 ;;
   none) echo "handoff.sh: no known credential field (one of: ${KNOWN_FIELDS// /, }), aborting" >&2; exit 1 ;;
   *) bad_json ;;

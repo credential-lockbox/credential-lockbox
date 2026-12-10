@@ -238,6 +238,9 @@ REFUSED_ENV_PREFIXES = (
 )
 
 
+# A path, argument or name in a message is shown with !a, not repr: that
+# escapes every character outside printable ASCII, as agent-setup.sh's qp
+# does, where repr leaves some invisible ones (U+3164, U+FE0F) as they are.
 def fail(msg: str) -> "SystemExit":
     return SystemExit(f"consume.py: {msg}")
 
@@ -254,7 +257,7 @@ def expand_home(path: str, what: str) -> str:
             raise fail(f"HOME is not set, and {what} needs it; set HOME or use an absolute path")
         return home + path[1:]
     if path.startswith("~"):
-        raise fail(f"{what} {path!r}: only ~/ is expanded, not ~user; use an absolute path")
+        raise fail(f"{what} {path!a}: only ~/ is expanded, not ~user; use an absolute path")
     return path
 
 
@@ -291,18 +294,19 @@ def age_missing(tool: str) -> "SystemExit":
     if len(path) > 300:
         path = path[:300] + "..."
     return fail(f"{tool} not found on this PATH (in a wrapper, its PATH= line); "
-                f"install age: README.md, Installing age (PATH was {path!r})")
+                f"install age: README.md, Installing age (PATH was {path!a})")
 
 
 def age_cannot_run(tool: str, e: OSError) -> "SystemExit":
     path = age_env()["PATH"]
     if len(path) > 300:
         path = path[:300] + "..."
-    return fail(f"cannot run {tool}: {e.strerror} (PATH was {path!r})")
+    return fail(f"cannot run {tool}: {e.strerror} (PATH was {path!a})")
 
 
 def check_age() -> str:
-    """Return `age --version`'s first line, or refuse if age can't run."""
+    """Return `age --version`'s first line, its printable ASCII only, or
+    refuse if age can't run."""
     try:
         out = subprocess.run(
             ["age", "--version"], capture_output=True, env=age_env(),
@@ -315,7 +319,8 @@ def check_age() -> str:
     lines = out.stdout.decode("utf-8", "replace").strip().splitlines()
     if out.returncode != 0 or not lines:
         raise fail("age --version failed; install a working age: README.md, Installing age")
-    return "".join(ch for ch in lines[0] if ch.isprintable())[:40]
+    version = "".join(ch for ch in lines[0] if " " <= ch <= "~")
+    return version.strip()[:40] or "(version unknown)"
 
 
 def check_age_header(raw: bytes) -> None:
@@ -402,9 +407,9 @@ def read_identity(path: str) -> bytes:
     try:
         lst = os.lstat(path)
     except OSError:
-        raise fail(f"cannot read private key at {path!r}") from None
+        raise fail(f"cannot read private key at {path!a}") from None
     if stat.S_ISLNK(lst.st_mode):
-        raise fail(f"private key at {path!r} is a symbolic link; "
+        raise fail(f"private key at {path!a} is a symbolic link; "
                    "give the identity file itself. Refusing.")
     check_identity_stat(path, lst)
     check_key_dir(path)
@@ -412,7 +417,7 @@ def read_identity(path: str) -> bytes:
         fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
                      | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_NOCTTY", 0))
     except OSError:
-        raise fail(f"cannot read private key at {path!r}") from None
+        raise fail(f"cannot read private key at {path!a}") from None
     with os.fdopen(fd, "rb") as f:
         check_identity_stat(path, os.fstat(f.fileno()))
         return f.read(MAX_KEY_FILE + 1)
@@ -435,11 +440,12 @@ def check_key_dir(path: str) -> None:
     try:
         dst = os.stat(directory)
     except OSError as e:
-        raise fail(f"cannot read the key's directory {directory!r}: {e.strerror}") from None
+        raise fail(f"cannot read the key's directory {directory!a}: {e.strerror}") from None
     move = ("stop and report it to the user: the key belongs in a directory only this "
             "account can write (SETUP.md step 1)")
     if dst.st_uid not in (os.geteuid(), 0):
-        raise fail(f"the key's directory {directory!r} is owned by another account; {move}")
+        raise fail(f"the key's directory {directory!a} is owned by another account "
+                   f"(uid {dst.st_uid}); {move}")
     if dst.st_mode & 0o022:
         # chmod is the fix only for this account's own directory: on a shared
         # one (/tmp, owned by root) it would break the directory for everyone.
@@ -447,27 +453,28 @@ def check_key_dir(path: str) -> None:
         # (root owns /tmp, so an agent running as root would own it).
         shared = dst.st_mode & stat.S_ISVTX and dst.st_mode & 0o002
         if dst.st_uid == os.geteuid() and not shared:
-            fix = f"stop and report it to the user, who runs: chmod -- go-w {shell_quote(directory)}"
+            fix = chmod_advice("chmod -- go-w", directory)
         else:
             fix = move
-        raise fail(f"the key's directory {directory!r} is writable by others (mode "
+        raise fail(f"the key's directory {directory!a} is writable by others (mode "
                    f"{stat.S_IMODE(dst.st_mode):04o}); {fix}")
 
 
 def check_identity_stat(path: str, st: os.stat_result) -> None:
     if not stat.S_ISREG(st.st_mode):
-        raise fail(f"cannot read private key at {path!r}")
+        raise fail(f"cannot read private key at {path!a}")
     mode = stat.S_IMODE(st.st_mode)
     if mode & 0o077:
         raise fail(
-            f"private key at {path!r} is mode {mode:03o}; "
+            f"private key at {path!a} is mode {mode:03o}; "
             "it must be owner-only (0600). Refusing."
         )
     if st.st_uid != os.geteuid():
-        raise fail(f"private key at {path!r} is not owned by this user. Refusing.")
+        raise fail(f"private key at {path!a} is not owned by this user "
+                   f"(its owner is uid {st.st_uid}). Refusing.")
     if st.st_size > MAX_KEY_FILE:
         raise fail(
-            f"private key at {path!r} is {st.st_size} bytes, over {MAX_KEY_FILE}; "
+            f"private key at {path!a} is {st.st_size} bytes, over {MAX_KEY_FILE}; "
             "not an age identity file"
         )
 
@@ -495,9 +502,9 @@ def load_key(privkey: str) -> "tuple[str, bytes]":
     if text is not None and any(
             f"-----BEGIN {kind}-----" in text
             for kind in ("RSA PRIVATE KEY", "PRIVATE KEY", "ENCRYPTED PRIVATE KEY")):
-        raise fail(f"the key at {privkey!r} is an RSA key from 0.1.0; 0.2.0 uses age: "
+        raise fail(f"the key at {privkey!a} is an RSA key from 0.1.0; 0.2.0 uses age: "
                    "a 0.1.0 install sets up again")
-    not_identity = f"the file at {privkey!r} is not an age identity file"
+    not_identity = f"the file at {privkey!a} is not an age identity file"
     if text is None:
         raise fail(not_identity)
     secrets = 0
@@ -509,10 +516,10 @@ def load_key(privkey: str) -> "tuple[str, bytes]":
         if not line.strip() or line.startswith("#"):
             continue
         if line.startswith("AGE-PLUGIN-"):
-            raise fail(f"the identity at {privkey!r} holds a plugin identity; "
+            raise fail(f"the identity at {privkey!a} holds a plugin identity; "
                        "only a plain age identity is supported")
         if line.startswith("AGE-SECRET-KEY-PQ-1"):
-            raise fail(f"the identity at {privkey!r} is a post-quantum identity; "
+            raise fail(f"the identity at {privkey!a} is a post-quantum identity; "
                        "only a plain age identity is supported")
         if AGE_SECRET_RE.fullmatch(line):
             secrets += 1
@@ -524,7 +531,7 @@ def load_key(privkey: str) -> "tuple[str, bytes]":
         raise fail(not_identity + (
             "; that is a recipient (public), not an identity" if recipient else ""))
     if secrets > 1:
-        raise fail(f"the identity at {privkey!r} holds {secrets} secret keys; "
+        raise fail(f"the identity at {privkey!a} holds {secrets} secret keys; "
                    "it must hold exactly one")
     if recipient:
         raise fail(not_identity)
@@ -542,7 +549,7 @@ def load_key(privkey: str) -> "tuple[str, bytes]":
     out = proc.stdout.decode("utf-8", "replace").strip()
     if proc.returncode != 0 or not AGE_RECIPIENT_RE.fullmatch(out):
         # age-keygen's own text is not shown.
-        raise fail(f"cannot load the age identity at {privkey!r}")
+        raise fail(f"cannot load the age identity at {privkey!a}")
     return out, data
 
 
@@ -620,18 +627,18 @@ def decrypt(blob_b64: str, current: str, previous: str) -> "tuple[bytes, str]":
     plain = age_decrypt(raw, load_key(current)[1])
     if plain is not None:
         return plain, "current"
-    tried = f"decryption failed with the key at {current!r}"
+    tried = f"decryption failed with the key at {current!a}"
     if os.path.lexists(previous):
         plain = age_decrypt(raw, load_key(previous)[1])
         if plain is not None:
             return plain, "previous"
-        tried = (f"decryption failed with the current key ({current!r}) "
-                 f"and with the previous key ({previous!r})")
+        tried = (f"decryption failed with the current key ({current!a}) "
+                 f"and with the previous key ({previous!a})")
     if os.path.lexists(previous + ".previous"):
         # Most likely a --rotate given the .previous key, which releases up
         # to 0.2.0 allowed: the old key may be there, with or without a
         # .previous beside the current key (issue #46).
-        tried += (f", and {previous + '.previous'!r} exists "
+        tried += (f", and {previous + '.previous'!a} exists "
                   "(ROTATION.md: A .previous.previous file)")
     # One fixed message, whichever key failed and however, without age's
     # own text, which depends on the blob. It names the key files it tried
@@ -650,6 +657,17 @@ WRITTEN = None         # set once --rewrap's rename is done: what an interrupt t
 def shell_quote(s: str) -> str:
     """POSIX single-quoting, for a command shown to the user to run."""
     return "'" + s.replace("'", "'\\''") + "'"
+
+
+def chmod_advice(command: str, path: str) -> str:
+    """Who removes the write access, and how. The command is given only for a
+    path in printable ASCII: quoted for a shell, any other would put its
+    characters in the message as they are."""
+    if path.isascii() and path.isprintable():
+        return f"stop and report it to the user, who runs: {command} {shell_quote(path)}"
+    return ("stop and report it to the user, who removes group and other write access with "
+            "chmod go-w by hand: the path has a character outside printable ASCII, so no "
+            "command to paste is printed")
 
 
 def file_identity(st: os.stat_result) -> tuple:
@@ -671,7 +689,7 @@ def under_dir(target: str, directory: str) -> bool:
     try:
         d = os.stat(directory)
     except OSError as e:
-        raise fail(f"cannot check the key's directory {directory!r}: {e.strerror}") from None
+        raise fail(f"cannot check the key's directory {directory!a}: {e.strerror}") from None
     want = (d.st_dev, d.st_ino)
     p = target
     while True:
@@ -703,8 +721,8 @@ def both(given: str, resolved: str) -> str:
     """A path as the user gave it, and, when that is another spelling of the
     place that was checked (a symlink, macOS /var), the place too."""
     if given == resolved:
-        return repr(resolved)
-    return f"{given!r} (that is {resolved!r})"
+        return ascii(resolved)
+    return f"{given!a} (that is {resolved!a})"
 
 
 def check_blob_file(path: str) -> os.stat_result:
@@ -714,7 +732,7 @@ def check_blob_file(path: str) -> os.stat_result:
     try:
         st = os.stat(path)
     except OSError as e:
-        raise fail(f"cannot read the blob file {shown(path)!r}: {e.strerror}") from None
+        raise fail(f"cannot read the blob file {shown(path)!a}: {e.strerror}") from None
     # Windows reports any writable file as 0o666: no group or world bits to read.
     if os.name != "nt":
         # Group- or world-writable: anyone who can write it can plant a blob,
@@ -734,21 +752,23 @@ def check_blob_file(path: str) -> os.stat_result:
                 "account can write (SETUP.md step 6)")
         mine = (os.geteuid(), 0)
         if st.st_uid not in mine:
-            raise fail(f"the blob file {both(shown(path), path)} is owned by another account; {move}")
+            raise fail(f"the blob file {both(shown(path), path)} is owned by another account "
+                       f"(uid {st.st_uid}); {move}")
         if dst.st_uid not in mine:
-            raise fail(f"the blob file's directory {shown_dir} is owned by another account; {move}")
+            raise fail(f"the blob file's directory {shown_dir} is owned by another account "
+                       f"(uid {dst.st_uid}); {move}")
         if st.st_mode & 0o022:
-            fix = (f"stop and report it to the user, who runs: chmod go-w {shell_quote(path)}"
+            fix = (chmod_advice("chmod go-w", path)
                    if st.st_uid == os.geteuid() else move)
             raise fail(f"the blob file {both(shown(path), path)} is writable by others (mode "
                        f"{stat.S_IMODE(st.st_mode):04o}); {fix}")
         if dst.st_mode & 0o022 and not dst.st_mode & stat.S_ISVTX:
-            fix = (f"stop and report it to the user, who runs: chmod go-w {shell_quote(directory)}"
+            fix = (chmod_advice("chmod go-w", directory)
                    if dst.st_uid == os.geteuid() else move)
             raise fail(f"the blob file's directory {shown_dir} is writable by others "
                        f"(mode {stat.S_IMODE(dst.st_mode):04o}); {fix}")
     if BLOB_FILE_READ is not None and file_identity(st) != BLOB_FILE_READ:
-        raise fail(f"the blob file {shown(path)!r} changed since it was read (a blob staged "
+        raise fail(f"the blob file {shown(path)!a} changed since it was read (a blob staged "
                    "meanwhile?); it is left as it is now: probe the label (ROTATION.md "
                    "step 4)")
     return st
@@ -775,7 +795,7 @@ def write_atomically(path: str, data: bytes) -> None:
         except OSError as e:
             why = (" (the temporary file goes in the same directory, so that directory "
                    "must be writable)" if e.errno in (errno.EACCES, errno.EROFS) else "")
-            raise fail(f"could not write the new blob beside {shown(path)!r}: {e.strerror}{why}; "
+            raise fail(f"could not write the new blob beside {shown(path)!a}: {e.strerror}{why}; "
                        "it is unchanged") from None
         with os.fdopen(fd, "wb") as fh:
             if hasattr(os, "fchmod"):
@@ -790,11 +810,11 @@ def write_atomically(path: str, data: bytes) -> None:
             os.fsync(fh.fileno())
         with open(tmp, "rb") as fh:
             if fh.read(len(data) + 1) != data:
-                raise fail(f"the new blob didn't read back whole from the temporary file beside it; {shown(path)!r} is unchanged")
+                raise fail(f"the new blob didn't read back whole from the temporary file beside it; {shown(path)!a} is unchanged")
         # The file must still be the one read: a blob staged while this ran
         # isn't replaced with the old payload.
         if BLOB_FILE_READ is not None and file_identity(os.stat(path)) != BLOB_FILE_READ:
-            raise fail(f"the blob file {shown(path)!r} changed while it was being rewrapped (a "
+            raise fail(f"the blob file {shown(path)!a} changed while it was being rewrapped (a "
                        "blob staged meanwhile?); it is left as it is now: probe the label "
                        "(ROTATION.md step 4)")
         # TERM, HUP and INT blocked around the rename and the two flags, where
@@ -827,15 +847,15 @@ def write_atomically(path: str, data: bytes) -> None:
         except OSError:
             pass  # some platforms can't sync a directory; the rename is done
     except OSError as e:
-        raise fail(f"could not write the new blob to {shown(path)!r}: {e.strerror}; it is unchanged") from None
+        raise fail(f"could not write the new blob to {shown(path)!a}: {e.strerror}; it is unchanged") from None
     except KeyboardInterrupt:
         # After the rename, the file already holds the new blob.
         if renamed or (tmp is not None and not os.path.lexists(tmp)):
             tmp = None
             WRITTEN = path
-            raise fail(f"interrupted after the rename; {shown(path)!r} holds the new blob "
+            raise fail(f"interrupted after the rename; {shown(path)!a} holds the new blob "
                        "(probe the label: ROTATION.md step 4)") from None
-        raise fail(f"interrupted; {shown(path)!r} is unchanged") from None
+        raise fail(f"interrupted; {shown(path)!a} is unchanged") from None
     finally:
         if tmp is not None:
             try:
@@ -901,7 +921,7 @@ def check_payload(payload: dict, label: str, env_map: dict) -> dict:
     if svc != label:
         # Never print the payload's svc: payloads are unauthenticated, and
         # this text lands in the agent's tool output.
-        raise fail(f"purpose mismatch: payload does not belong to label {label!r}. Refusing.")
+        raise fail(f"purpose mismatch: payload does not belong to label {label!a}. Refusing.")
     creds = {}
     unknown = 0
     for name, value in payload.items():
@@ -934,24 +954,24 @@ def check_payload(payload: dict, label: str, env_map: dict) -> dict:
 
 def check_env_name(name: str) -> None:
     if not ENV_NAME_RE.fullmatch(name):
-        raise fail(f"--env target {name!r} is not a valid variable name")
+        raise fail(f"--env target {name!a} is not a valid variable name")
     upper = name.upper()
     # The shell's own names and the refused list first: their messages say
     # what such a name does.
     if upper in SHELL_OWN_NAMES:
         raise fail(
-            f"--env target {name!r} is the shell's own (who runs, or where): it isn't "
+            f"--env target {name!a} is the shell's own (who runs, or where): it isn't "
             "a credential's variable; refusing (a tool's credential goes in a name of "
             "its own, such as APP_USER or APP_PWD)"
         )
     if upper in REFUSED_ENV_NAMES or upper.startswith(REFUSED_ENV_PREFIXES):
         raise fail(
-            f"--env target {name!r} is on the refused list: it changes what the "
+            f"--env target {name!a} is on the refused list: it changes what the "
             "command runs or where it connects; refusing"
         )
     if not CREDENTIAL_NAME_RE.fullmatch(upper):
         raise fail(
-            f"--env target {name!r} isn't a credential variable's name: it must end in "
+            f"--env target {name!a} isn't a credential variable's name: it must end in "
             "one of " + ", ".join(CREDENTIAL_WORDS) + " (after a _, or the whole name; "
             + ", ".join(CREDENTIAL_WORDS_UNSEPARATED) + " without one too). "
             "Refusing: a name a program reads for anything else could change what it "
@@ -962,7 +982,7 @@ def check_env_name(name: str) -> None:
     parts = upper.split("_")
     if parts[-1] == "AUTH" and AUTH_SWITCH_WORDS & set(parts[:-1]):
         raise fail(
-            f"--env target {name!r} reads as a switch that turns authentication off, "
+            f"--env target {name!a} reads as a switch that turns authentication off, "
             "not a credential's variable; refusing (SETUP.md step 7)"
         )
 
@@ -1017,9 +1037,9 @@ def parse_args(argv):
                 # has, and the command would start without APP_PASS. New
                 # fields are a payload-schema change (SETUP.md).
                 if field not in DEFAULT_ENV_MAP:
-                    raise fail(f"--env field {field!r} is not a known credential field")
+                    raise fail(f"--env field {field!a} is not a known credential field")
                 if field in remapped:
-                    raise fail(f"--env maps {field!r} twice")
+                    raise fail(f"--env maps {field!a} twice")
                 remapped.add(field)
                 check_env_name(name)
                 env_map[field] = name
@@ -1028,7 +1048,7 @@ def parse_args(argv):
         elif a == "--rewrap":
             do_rewrap = True
         else:
-            raise fail(f"unrecognized argument: {a!r}")
+            raise fail(f"unrecognized argument: {a!a}")
         i += 1
     # Counted over the whole map, the default mappings included: a payload
     # may carry any known field, so no two may ever share a target.
@@ -1072,7 +1092,7 @@ def parse_args(argv):
             raise fail("--blob-file is empty")
         path = expand_home(blob_file, "--blob-file")
         not_regular = (
-            f"blob file at {blob_file!r} is not a regular file (a "
+            f"blob file at {blob_file!a} is not a regular file (a "
             "directory, pipe, FIFO or device); give the blob with "
             "--blob or $HANDOFF_BLOB"
         )
@@ -1099,11 +1119,11 @@ def parse_args(argv):
                 blob = fh.read(MAX_BLOB_FILE_RAW + 1)
         except OSError as e:
             # strerror comes from the OS, never from the file's contents.
-            raise fail(f"cannot read blob file at {blob_file!r}: {e.strerror}") from None
+            raise fail(f"cannot read blob file at {blob_file!a}: {e.strerror}") from None
         except UnicodeError:
-            raise fail(f"cannot read blob file at {blob_file!r} as text") from None
+            raise fail(f"cannot read blob file at {blob_file!a} as text") from None
         if len(blob) > MAX_BLOB_FILE_RAW:
-            raise fail(f"blob file at {blob_file!r} is over {MAX_BLOB_FILE_RAW} characters "
+            raise fail(f"blob file at {blob_file!a} is over {MAX_BLOB_FILE_RAW} characters "
                        "(line breaks and blanks included); not a blob")
     if blob is None:
         blob = os.environ.get(BLOB_ENV)
@@ -1204,9 +1224,9 @@ def main() -> int:
         # default volume.
         stem = current[:-len(".previous")]
         # A key file named just ".previous" has no current key to suggest.
-        named = f", {stem!r}" if stem and not stem.endswith(os.sep) else ""
+        named = f", {stem!a}" if stem and not stem.endswith(os.sep) else ""
         raise fail(
-            f"${PRIVKEY_ENV} ({current!r}) names a rotation's old key (its name ends in "
+            f"${PRIVKEY_ENV} ({current!a}) names a rotation's old key (its name ends in "
             f".previous); a wrapper sets it to the current key{named} "
             "(SETUP.md step 7). Refusing: report it to the user."
         )
@@ -1217,7 +1237,7 @@ def main() -> int:
         # key beside this one, HANDOFF_PRIVKEY names the wrong key, or there's
         # no rotation to rewrap for.
         raise fail(
-            f"--rewrap: no rotation under way at {current!r} (no {previous!r}). "
+            f"--rewrap: no rotation under way at {current!a} (no {previous!a}). "
             "Run it with HANDOFF_PRIVKEY as the label's wrappers set it, during "
             "a rotation (ROTATION.md); anything else, stop and report it."
         )
@@ -1229,7 +1249,7 @@ def main() -> int:
         # Between agent-setup.sh --rotate's two steps both names hold the old
         # key: a blob "for the current key" then is for the key being retired.
         raise fail(
-            f"--rewrap: {previous!r} holds the same key as {current!r}: the rotation "
+            f"--rewrap: {previous!a} holds the same key as {current!a}: the rotation "
             "didn't finish, or a key file was replaced since. Nothing was written: "
             "stop, and do what ROTATION.md step 4 says."
         )
@@ -1255,14 +1275,14 @@ def main() -> int:
                                     asked if key_real == os.path.realpath(asked) else key_real),
                                    (os.path.realpath(asked), asked)):
             if under_dir(target, key_dir):
-                raise fail(f"--rewrap's --blob-file {shown(target)!r} resolves to {target!r}, "
-                           f"under the key's directory ({given_dir!r}"
-                           + ("" if given_dir == key_dir else f", that is {key_dir!r}") + "); "
+                raise fail(f"--rewrap's --blob-file {shown(target)!a} resolves to {target!a}, "
+                           f"under the key's directory ({given_dir!a}"
+                           + ("" if given_dir == key_dir else f", that is {key_dir!a}") + "); "
                            "the blob belongs in the store")
     plaintext, slot = decrypt(blob, current, previous)
     creds = check_payload(parse_payload(plaintext), label, env_map)
     if check:
-        print(f"svc: matches label {label!r}")
+        print(f"svc: matches label {label!a}")
         for name in sorted(creds):
             print(f"{name}: {len(creds[name].encode('utf-8'))} bytes")
         return 0
@@ -1271,14 +1291,14 @@ def main() -> int:
         if slot == "current":
             # Already for the current key: rewriting it would only change the
             # bytes (age output is randomized) and confuse a comparison with the store.
-            print(f"consume.py: the blob in {shown(target)!r} is already for the current key "
-                  f"{current!r}; nothing written", file=sys.stderr)
+            print(f"consume.py: the blob in {shown(target)!a} is already for the current key "
+                  f"{current!a}; nothing written", file=sys.stderr)
             return 0
         # The new blob is ciphertext, written over the blob file only once it's
         # whole and checked.
         write_atomically(target, (rewrap(plaintext, current) + "\n").encode("ascii"))
-        print(f"consume.py: rewrapped {shown(target)!r} to the current key {current!r}; the blob "
-              f"was for the previous key ({previous!r})", file=sys.stderr)
+        print(f"consume.py: rewrapped {shown(target)!a} to the current key {current!a}; the blob "
+              f"was for the previous key ({previous!a})", file=sys.stderr)
         return 0
     # The two rotation lines start with a newline: the wrapper's fetch writes
     # to the same stderr first, and store-controlled text left without one
@@ -1287,11 +1307,11 @@ def main() -> int:
     if slot == "current" and os.path.lexists(previous):
         # During a rotation, a positive line too: a probe's check is then for
         # a line that is there, not one that isn't.
-        print(f"\nconsume.py: label {label!r} opened with the current key "
+        print(f"\nconsume.py: label {label!a} opened with the current key "
               "(a rotation is under way)", file=sys.stderr)
     if slot == "previous":
         # Nothing from the payload: which key file opened it.
-        print(f"\nconsume.py: label {label!r} decrypted with the previous key; "
+        print(f"\nconsume.py: label {label!a} decrypted with the previous key; "
               "rewrap it once ROTATION.md step 3 is done", file=sys.stderr)
     # Built from bytes: each value goes to the command as its UTF-8 bytes, the
     # bytes the user encrypted, whatever this process's locale. With str
@@ -1342,7 +1362,7 @@ def main() -> int:
     except OSError as e:
         # Only the caller's own command name appears here, never payload data.
         code = 127 if isinstance(e, FileNotFoundError) else 126
-        print(f"consume.py: cannot run {cmd[0]!r}: {e.strerror}", file=sys.stderr)
+        print(f"consume.py: cannot run {cmd[0]!a}: {e.strerror}", file=sys.stderr)
         return code
     return 0  # not reached: execvpe only returns by raising
 
@@ -1352,7 +1372,7 @@ if __name__ == "__main__":
         sys.exit(main())
     except KeyboardInterrupt:
         if WRITTEN is not None:
-            print(f"consume.py: interrupted after the rename; {shown(WRITTEN)!r} holds the new "
+            print(f"consume.py: interrupted after the rename; {shown(WRITTEN)!a} holds the new "
                   "blob (probe the label: ROTATION.md step 4)", file=sys.stderr)
         else:
             print("consume.py: interrupted; nothing written", file=sys.stderr)
