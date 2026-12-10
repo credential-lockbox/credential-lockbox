@@ -423,6 +423,24 @@ def read_identity(path: str) -> bytes:
         return f.read(MAX_KEY_FILE + 1)
 
 
+def own_directory(dst: os.stat_result) -> bool:
+    """Whether a directory others can write looks like this account's own, so
+    that chmod is the advice. On a shared one, chmod would break it for
+    everyone. A sticky, world-writable directory is a shared one whoever owns
+    it. Root owns the system's shared directories too (/var/mail, a crontab
+    spool), so for root a sticky or setgid one, or one whose group is neither
+    root's nor this process's, is taken as shared. agent-setup.sh's
+    key_dir_unsafe_msg has the same rule."""
+    if dst.st_uid != os.geteuid():
+        return False
+    if dst.st_mode & stat.S_ISVTX and dst.st_mode & 0o002:
+        return False
+    if dst.st_uid == 0:
+        return (not dst.st_mode & (stat.S_ISVTX | stat.S_ISGID)
+                and dst.st_gid in (0, os.getegid()))
+    return True
+
+
 def check_key_dir(path: str) -> None:
     """The key's directory (followed through a symlink, as the key is read
     through it) must be owned by this user or root and writable by no group
@@ -430,7 +448,7 @@ def check_key_dir(path: str) -> None:
     the key, or add one beside it (agent-setup.sh makes it 0700). No sticky
     exception, unlike a blob's directory: the sticky bit stops renames, not
     new files beside the key, and a key directory has no reason to be shared.
-    (The sticky bit changes only the advice: move the key, not chmod.)"""
+    (The sticky bit changes only the advice: own_directory.)"""
     if os.name == "nt":
         return
     # Absolute but not normalized: abspath would fold a ".." by its text,
@@ -447,15 +465,7 @@ def check_key_dir(path: str) -> None:
         raise fail(f"the key's directory {directory!a} is owned by another account "
                    f"(uid {dst.st_uid}); {move}")
     if dst.st_mode & 0o022:
-        # chmod is the fix only for this account's own directory: on a shared
-        # one (/tmp, owned by root) it would break the directory for everyone.
-        # A sticky, world-writable directory is a shared one whoever owns it
-        # (root owns /tmp, so an agent running as root would own it).
-        shared = dst.st_mode & stat.S_ISVTX and dst.st_mode & 0o002
-        if dst.st_uid == os.geteuid() and not shared:
-            fix = chmod_advice("chmod -- go-w", directory)
-        else:
-            fix = move
+        fix = chmod_advice("chmod -- go-w", directory) if own_directory(dst) else move
         raise fail(f"the key's directory {directory!a} is writable by others (mode "
                    f"{stat.S_IMODE(dst.st_mode):04o}); {fix}")
 
@@ -742,7 +752,8 @@ def check_blob_file(path: str) -> os.stat_result:
         # (SETUP.md, step 6). The file and its directory must also be owned by
         # this account or root: another account that owns either can change
         # it whatever its mode. The chmod in the advice is given only for what
-        # this account owns, since no other chmod would work.
+        # this account owns, since no other chmod would work, and never for a
+        # directory that looks shared (own_directory).
         try:
             dst = os.stat(directory)
         except OSError as e:
@@ -750,11 +761,11 @@ def check_blob_file(path: str) -> os.stat_result:
         shown_dir = both(os.path.dirname(shown(path)), directory)
         move = ("stop and report it to the user: a blob file belongs in a store only this "
                 "account can write (SETUP.md step 6)")
-        mine = (os.geteuid(), 0)
-        if st.st_uid not in mine:
+        allowed_owners = (os.geteuid(), 0)
+        if st.st_uid not in allowed_owners:
             raise fail(f"the blob file {both(shown(path), path)} is owned by another account "
                        f"(uid {st.st_uid}); {move}")
-        if dst.st_uid not in mine:
+        if dst.st_uid not in allowed_owners:
             raise fail(f"the blob file's directory {shown_dir} is owned by another account "
                        f"(uid {dst.st_uid}); {move}")
         if st.st_mode & 0o022:
@@ -764,7 +775,7 @@ def check_blob_file(path: str) -> os.stat_result:
                        f"{stat.S_IMODE(st.st_mode):04o}); {fix}")
         if dst.st_mode & 0o022 and not dst.st_mode & stat.S_ISVTX:
             fix = (chmod_advice("chmod go-w", directory)
-                   if dst.st_uid == os.geteuid() else move)
+                   if own_directory(dst) else move)
             raise fail(f"the blob file's directory {shown_dir} is writable by others "
                        f"(mode {stat.S_IMODE(dst.st_mode):04o}); {fix}")
     if BLOB_FILE_READ is not None and file_identity(st) != BLOB_FILE_READ:

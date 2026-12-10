@@ -577,8 +577,8 @@ jobs:
   # The whole suite as root (uid 0), the way Muse's agent runs it: the other
   # jobs run as a plain user, so a regression on root's paths (as cmeans/muse-field-kit#70's /tmp
   # chmod advice was, fixed in cmeans/muse-field-kit#86) passed CI (issue cmeans/muse-field-kit#85). In a container
-  # pinned by digest. Three checks can't run as root and print the skip
-  # lines listed below; any other skip or "n/a on this OS" line fails, as in
+  # pinned by digest. One check can't run as root and prints the skip
+  # line listed below; any other skip or "n/a on this OS" line fails, as in
   # the other jobs.
   linux-as-root:
     runs-on: ubuntu-latest
@@ -603,8 +603,6 @@ jobs:
               ./run-test.sh' | tee "$RUNNER_TEMP/run-test-root.log"
           grep -qx 'uid: 0' "$RUNNER_TEMP/run-test-root.log" || { echo "the suite did not run as root"; exit 1; }
           cat > "$RUNNER_TEMP/root-skips.txt" <<'EOF'
-            skip: no owner-only file owned by another user, the key-owner refusal wasn't tested
-            skip: no key directories owned by another account and by root (CI makes them), the key-directory owner checks weren't run
             skip: running as root, the read-only blob file check didn't run
           EOF
           sed -i 's/^ *//' "$RUNNER_TEMP/root-skips.txt"
