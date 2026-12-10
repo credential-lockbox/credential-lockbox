@@ -909,6 +909,36 @@ expect_refusal "consume.py with a sticky world-writable key directory" 1 "is wri
 expect_refusal "--rotate in a sticky world-writable key directory" 1 "the key's directory $SW/k is writable by others; stop and report it to the user: the key belongs in a directory only this account can write" \
   env HANDOFF_PRIVKEY="$SW/k/id.txt" bash ../agent-setup.sh --rotate
 ! grep -qF chmod "$S/err" || fail "--rotate advised a chmod of a sticky world-writable key directory: $(cat "$S/err")"
+# Run as root, this account owns the system's shared directories too. One that
+# is sticky, setgid or another group's (/var/mail, a crontab spool) gets the
+# same advice, never a chmod; any other is taken for the agent's own.
+# (consume.py's cases run without root in check-key-dir.py.)
+if [ "$(id -u)" = 0 ]; then
+  for c in 2775:8 2770:0 770:8 1770:0 770:0 777:0; do
+    chgrp "${c#*:}" "$SW/k" 2>/dev/null || { echo "n/a on this OS: can't give a directory group ${c#*:} as root here"; continue; }
+    chmod 0700 "$SW/k"; chmod g-s "$SW/k"; chmod "${c%%:*}" "$SW/k"
+    for t in consume.py --rotate; do
+      case "$t" in
+        consume.py) set -- python3 ../consume.py --label example --check --blob-file blob-age.txt ;;
+        *) set -- bash ../agent-setup.sh --rotate ;;
+      esac
+      case "$c" in
+        770:0|777:0) want_advice="who runs: chmod -- go-w" ;;
+        *) want_advice="stop and report it to the user: the key belongs in a directory only this account can write" ;;
+      esac
+      expect_refusal "as root, $t with root's key directory, mode and group $c" 1 "$want_advice" env HANDOFF_PRIVKEY="$SW/k/id.txt" "$@"
+    done
+  done
+  set --
+  # Root with another primary group: a directory of that group is its own.
+  chmod 700 "$SW/k"
+  if chgrp 8 "$SW/k" 2>/dev/null; then
+    chmod 770 "$SW/k"
+    expect_refusal "as root with group 8, --rotate with a key directory of that group" 1 "who runs: chmod -- go-w" \
+      env HANDOFF_PRIVKEY="$SW/k/id.txt" python3 -I -c 'import os, sys; os.setgid(8); os.execvp(sys.argv[1], sys.argv[1:])' bash ../agent-setup.sh --rotate
+  fi
+  chgrp 0 "$SW/k"; chmod g-s "$SW/k"
+fi
 chmod 700 "$SW/k"
 # A symlink to an owner-only directory is fine for both (it was refused by
 # agent-setup.sh, which read the link's own mode); a symlink to a
@@ -943,7 +973,7 @@ chmod 755 "$SW/bad"; rm -rf "$SW/safe" "$SW/bad"
 # directory owned by another account (making one needs root), the
 # /proc/self/fd fallback, and the refusal with neither fd directory.
 python3 -I check-key-dir.py "$SW/k/id.txt" blob-age.txt >"$S/out" 2>"$S/err" || { cat "$S/out" "$S/err" >&2; fail "check-key-dir.py failed"; }
-cks="other-owner shared-dir no-fd"
+cks="other-owner shared-dir root-shared no-fd"
 # Linux has /proc/self/fd, so the fallback must run there (CI fails on a
 # skip, and check-key-dir.py's "skipped:" line wouldn't read as one).
 [ ! -d /proc/self/fd ] || cks="$cks proc-fd"
@@ -1122,9 +1152,12 @@ done
 # makes a root-owned 0600 copy of the dummy key), else a root-owned,
 # owner-only system file such as Fedora's /etc/shadow (mode 0000: its
 # metadata is readable, its contents aren't, and the refusal comes before
-# any read). Skipped as root, or where neither exists.
+# any read). As root, a copy given to nobody. Skipped where there's none.
 other_owner=""
-if [ "$(id -u)" != 0 ]; then
+if [ "$(id -u)" = 0 ]; then
+  cp "$TMPKEY" "$S/nobody-key.txt"; chmod 600 "$S/nobody-key.txt"
+  if chown 65534 "$S/nobody-key.txt" 2>/dev/null; then other_owner="$S/nobody-key.txt"; fi
+else
   for f in "${HANDOFF_TEST_OTHER_OWNER_KEY-}" /etc/shadow /etc/gshadow; do
     if [ -z "$f" ] || [ ! -f "$f" ]; then continue; fi
     [ "$(stat_of %u "$f")" != "$(id -u)" ] || continue
@@ -1144,9 +1177,19 @@ fi
 # accepted. Making either needs root, so CI provides them:
 # $HANDOFF_TEST_OTHER_OWNER_DIR (owned by nobody, 0755) and
 # $HANDOFF_TEST_ROOT_DIR (root's, 0755), each holding id.txt, this
-# account's own 0600 copy of the dummy key.
+# account's own 0600 copy of the dummy key. Beside it, for the recipient-file
+# checks below, are handoff.sh and handoff-other.age, the directory's owner's.
+# As root, they are made here.
 od=${HANDOFF_TEST_OTHER_OWNER_DIR-}; rd=${HANDOFF_TEST_ROOT_DIR-}
-if [ "$(id -u)" != 0 ] && [ -n "$od" ] && [ -n "$rd" ] && [ -f "$od/id.txt" ] && [ -f "$rd/id.txt" ]; then
+if [ "$(id -u)" = 0 ]; then
+  od="$S/ho"; rd="$S/hr"
+  for d in "$od" "$rd"; do
+    mkdir -p "$d"; cp "$TMPKEY" "$d/id.txt"; chmod 600 "$d/id.txt"; chmod 755 "$d"
+    cp ../handoff.sh "$d/handoff.sh"; cp handoff-test.age "$d/handoff-other.age"
+  done
+  chown 65534 "$od" "$od/handoff-other.age" 2>/dev/null || od=
+fi
+if [ -n "$od" ] && [ -n "$rd" ] && [ -f "$od/id.txt" ] && [ -f "$rd/id.txt" ]; then
   byother="is owned by another account (uid $(stat_of %u "$od"));"
   expect_refusal "consume.py with a key directory owned by another account" 1 "the key's directory '$od' $byother stop and report it to the user: the key belongs in a directory only this account can write" \
     env HANDOFF_PRIVKEY="$od/id.txt" python3 ../consume.py --label example --check --blob-file blob-age.txt
@@ -1170,16 +1213,7 @@ else
   echo "skip: no key directories owned by another account and by root (CI makes them), the key-directory owner checks weren't run"
 fi
 # handoff.sh's recipient file, owned by another account: refused whatever its
-# mode. Owned by root: fine.
-# Making either needs root, so CI puts handoff.sh and handoff-other.age in
-# $HANDOFF_TEST_OTHER_OWNER_DIR (nobody's) and $HANDOFF_TEST_ROOT_DIR (root's);
-# as root, the file is made here.
-od=${HANDOFF_TEST_OTHER_OWNER_DIR-}; rd=${HANDOFF_TEST_ROOT_DIR-}
-if [ "$(id -u)" = 0 ]; then
-  od="$S/ho"; rd="$S/hr"
-  for d in "$od" "$rd"; do mkdir -p "$d"; cp ../handoff.sh "$d/handoff.sh"; cp handoff-test.age "$d/handoff-other.age"; done
-  chown 65534 "$od/handoff-other.age" 2>/dev/null || od=
-fi
+# mode. Owned by root: fine. (In the same directories.)
 if [ -n "$od" ] && [ -n "$rd" ] && [ -f "$od/handoff-other.age" ] && [ -f "$rd/handoff-other.age" ]; then
   expect_refusal "handoff.sh recipient file owned by another account" 1 "handoff-other.age is owned by another account (uid $(stat_of %u "$od/handoff-other.age")), which could change the recipient" \
     bash "$od/handoff.sh" --to other --fingerprint
@@ -2101,6 +2135,14 @@ for g in "$me_n:x:$gid_n:someone" "$me_n:x:$gid_n:$me_n,someone" "not-$me_n:x:$g
   expect_refusal "handoff.sh recipient file writable by a group that isn't the user's alone (${g:-unknown})" 1 "handoff-shared.age can be changed by other accounts on this computer (-rw-rw-r--" \
     env PATH="$S/grpstub:$PATH" bash "$K/handoff.sh" --to shared --fingerprint
 done
+# Its group and others: the group being the user's own changes nothing.
+group_is "$me_n:x:$gid_n:"
+for m in 622 662 666 777; do
+  chmod "$m" "$K/handoff-shared.age"
+  expect_refusal "handoff.sh recipient file of mode $m, with the user's own group" 1 "handoff-shared.age can be changed by other accounts on this computer (-" \
+    env PATH="$S/grpstub:$PATH" bash "$K/handoff.sh" --to shared --fingerprint
+done
+chmod 664 "$K/handoff-shared.age"
 # An account whose primary group it is isn't in the group's member list.
 group_is "$me_n:x:$gid_n:" "other:x:4242:$gid_n::/:/bin/sh"
 expect_refusal "handoff.sh recipient file writable by a group that is another account's primary group" 1 "handoff-shared.age can be changed by other accounts on this computer (-rw-rw-r--" \

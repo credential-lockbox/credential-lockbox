@@ -12,6 +12,9 @@ non-zero with "FAIL: ...":
                 directory's stat result is faked)
   shared-dir    a root-owned, world-writable sticky key directory (/tmp's
                 kind) is refused with advice to move the key, never chmod
+  root-shared   for an agent running as root, a root-owned key or blob
+                directory that looks shared (sticky, setgid, or another
+                group's) gets advice to move the file, and any other chmod
   proc-fd       with /dev/fd missing, age is given /proc/self/fd/N and
                 decrypts (Linux only; skipped elsewhere)
   no-fd         with neither /dev/fd nor /proc/self/fd, the refusal names
@@ -81,6 +84,57 @@ def main(identity, blob_file):
             or "belongs in a directory only this account can write" not in msg:
         fail("shared-dir: a root-owned 1777 key directory got the wrong refusal: %r" % msg)
     print("ok: shared-dir")
+
+    # Run as root, the account owns every system directory too, so the owner
+    # can't tell /var/mail (root:mail, 2775) from a directory the agent made.
+    # (uid, gid) of the account, the directory's mode and group, and whether
+    # chmod is the advice. The directory and the blob file are the account's.
+    blob = os.path.realpath(blob_file)
+    blob_dir = os.path.dirname(blob)
+    cases = (
+        ((0, 0), 0o770, 0, True),
+        ((0, 0), 0o775, 0, True),
+        ((0, 0), 0o777, 0, True),
+        ((0, 1000), 0o770, 1000, True),
+        ((0, 1000), 0o770, 0, True),
+        ((0, 0), 0o2775, 8, False),
+        ((0, 0), 0o2770, 0, False),
+        ((0, 0), 0o770, 8, False),
+        ((0, 0), 0o1770, 0, False),
+        ((1000, 1000), 0o2770, 8, True),
+        ((1000, 1000), 0o1770, 8, True),
+    )
+    real_ids = os.geteuid, os.getegid
+    for (uid, gid), mode, dir_gid, chmod in cases:
+        for what, directory, check, path in (
+                ("key", key_dir, consume.check_key_dir, identity),
+                ("blob", blob_dir, consume.check_blob_file, blob)):
+            if what == "blob" and mode & 0o1000:
+                continue  # a sticky blob directory is accepted
+
+            def account_stat(p, *a, directory=directory, uid=uid, mode=mode, dir_gid=dir_gid, **k):
+                st = real_stat(p, *a, **k)
+                fields = list(st)
+                fields[4] = uid
+                if isinstance(p, str) and os.path.abspath(p) == directory:
+                    fields[0] = (st.st_mode & ~0o7777) | mode
+                    fields[5] = dir_gid
+                else:
+                    fields[0] = (st.st_mode & ~0o7777) | 0o600
+                return os.stat_result(fields)
+
+            os.stat = account_stat
+            os.geteuid, os.getegid = (lambda uid=uid: uid), (lambda gid=gid: gid)
+            try:
+                msg = refusal(check, path)
+            finally:
+                os.stat = real_stat
+                os.geteuid, os.getegid = real_ids
+            if not msg or "directory" not in msg or f"is writable by others (mode {mode:04o})" not in msg:
+                fail(f"root-shared: uid {uid}, a {mode:04o} {what} directory of group {dir_gid} wasn't refused: {msg!r}")
+            if ("chmod" in msg) != chmod or ("only this account can write" in msg) == chmod:
+                fail(f"root-shared: uid {uid}, gid {gid}, a {mode:04o} {what} directory of group {dir_gid} got the wrong advice: {msg!r}")
+    print("ok: root-shared")
 
     _, data = consume.load_key(identity)
     raw = base64.b64decode(Path(blob_file).read_text().strip())

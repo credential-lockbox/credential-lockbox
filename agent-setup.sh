@@ -406,9 +406,15 @@ key_dir_unsafe_msg() {  # DIR
   [ -n "$writable" ] || return 1
   # chmod is the fix only for this account's own directory: on a shared one
   # (/tmp, owned by root) it would break the directory for everyone. A sticky,
-  # world-writable directory is a shared one whoever owns it (root owns /tmp,
-  # so an agent running as root would own it).
-  mine=$(find "$q/." -prune -user "$me" ! -perm -1002 -print 2>/dev/null) || mine=
+  # world-writable directory is a shared one whoever owns it. Root owns the
+  # system's shared directories too (/var/mail, a crontab spool), so for root a
+  # sticky or setgid one, or one whose group is neither root's nor this
+  # process's, is taken as shared (consume.py's own_directory, the same rule).
+  if [ "$me" = 0 ]; then
+    mine=$(find "$q/." -prune -user 0 ! -perm -1000 ! -perm -2000 \( -group 0 -o -group "$(id -g)" \) -print 2>/dev/null) || mine=
+  else
+    mine=$(find "$q/." -prune -user "$me" ! -perm -1002 -print 2>/dev/null) || mine=
+  fi
   if [ -n "$mine" ] && has_ctl "$d"; then
     # No command to paste for such a path (sq refuses one).
     printf "the key's directory %s is writable by others; stop and report it to the user, who removes group and other write access with chmod go-w %s" "$(qp "$d")" "$by_hand_note"
