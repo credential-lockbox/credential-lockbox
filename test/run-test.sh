@@ -1705,6 +1705,12 @@ printf '#!/bin/sh\nif [ "$1" = --version ]; then echo v9.9.9-test; exit 0; fi\nc
 chmod 755 "$S/verstub/age"
 expect_refusal "the age version is reported" 1 "age v9.9.9-test" \
   env PATH="$S/verstub:$PATH" HANDOFF_PRIVKEY="$TMPKEY" python3 ../consume.py --label example --check --blob-file blob-age.txt
+# Only its printable ASCII: U+3164, U+FE0F, an ESC and a DEL are dropped.
+# shellcheck disable=SC2016  # as above
+printf '#!/bin/sh\nif [ "$1" = --version ]; then printf "v9 \\343\\205\\244\\357\\270\\217\\033\\177~test\\n"; exit 0; fi\ncat >/dev/null\nexit 1\n' >"$S/verstub/age"
+"$S/verstub/age" --version | LC_ALL=C grep -qF $'\xe3\x85\xa4\xef\xb8\x8f\x1b\x7f' || fail "the stub age's version has no hidden characters"
+expect_refusal "an age version with hidden characters" 1 "age v9 ~test" \
+  env PYTHONUTF8=1 PATH="$S/verstub:$PATH" HANDOFF_PRIVKEY="$TMPKEY" python3 ../consume.py --label example --check --blob-file blob-age.txt
 # Identity-file checks. Each file is owner-only unless the test says otherwise.
 cp test-dummy-identity.txt "$S/loose.txt"; chmod 644 "$S/loose.txt"
 expect_refusal "group/other-readable identity" 1 "must be owner-only" \

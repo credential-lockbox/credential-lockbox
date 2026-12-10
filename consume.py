@@ -305,7 +305,8 @@ def age_cannot_run(tool: str, e: OSError) -> "SystemExit":
 
 
 def check_age() -> str:
-    """Return `age --version`'s first line, or refuse if age can't run."""
+    """Return `age --version`'s first line, its printable ASCII only, or
+    refuse if age can't run."""
     try:
         out = subprocess.run(
             ["age", "--version"], capture_output=True, env=age_env(),
@@ -318,7 +319,7 @@ def check_age() -> str:
     lines = out.stdout.decode("utf-8", "replace").strip().splitlines()
     if out.returncode != 0 or not lines:
         raise fail("age --version failed; install a working age: README.md, Installing age")
-    return "".join(ch for ch in lines[0] if ch.isprintable())[:40]
+    return "".join(ch for ch in lines[0] if " " <= ch <= "~")[:40]
 
 
 def check_age_header(raw: bytes) -> None:
