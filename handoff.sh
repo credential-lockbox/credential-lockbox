@@ -80,9 +80,11 @@ qp() {
 }
 
 # A tool's version, for a message: its first line, printable ASCII only, so no
-# hidden or control character in it reaches the terminal. As consume.py's.
+# hidden or control character in it reaches the terminal, and without the
+# blanks around it. As consume.py's.
 version_line() {  # TEXT
-  ( LC_ALL=C; v=${1%%$'\n'*}; printf '%s' "${v//[! -~]/}" )
+  ( LC_ALL=C; v=${1%%$'\n'*}; v=${v//[! -~]/}
+    v=${v#"${v%%[! ]*}"}; v=${v%"${v##*[! ]}"}; printf '%s' "$v" )
 }
 
 usage() {
@@ -408,32 +410,45 @@ no_key() { echo "handoff.sh: $1" >&2; exit 1; }
 # write it can put their own recipient there. Owned by this user or root, and
 # writable by neither its group nor others. One exception: Ubuntu and Debian
 # save files group-writable by default (umask 002), the group being the user's
-# own, so a group with the user's name and nobody else in it is fine (not with
-# an access control list, ls's +, where the group's w can be another
-# account's). ls -n, because it's POSIX and reads the mode and owner at once.
-# Not on Windows (Git Bash), where the mode and owner shown aren't the real
-# access; handoff.ps1 has no such check either.
+# own, so a group with the user's name and nobody else in it is fine: no other
+# member, and no other account with it as its primary group (which the member
+# list leaves out; a directory service that doesn't list its accounts can hide
+# one). Not with an access control list (ls's +), where the group's w can be
+# another account's. On macOS a list is apart from the mode bits, so it's read
+# too (/bin/ls: another ls first on PATH has no -e). ls -n, because it's POSIX
+# and reads the mode and owner at once. Not on Windows (Git Bash), where the
+# mode and owner shown aren't the real access; handoff.ps1 has no such check
+# either.
 check_recipient_owner() {
-  local perms uid gid rest me line name members own
-  case "$(uname -s 2>/dev/null)" in MINGW*|MSYS*|CYGWIN*) return 0 ;; esac
+  local perms uid gid rest me line name members own os acl others
+  os=$(uname -s 2>/dev/null) || os=
+  case "$os" in MINGW*|MSYS*|CYGWIN*) return 0 ;; esac
   own="keep handoff.sh in a folder only you can write, save the agent's recipient beside it yourself, then compare --fingerprint with the recipient the agent reports"
   # shellcheck disable=SC2012  # only the fields before the name are read
   rest=$(LC_ALL=C ls -ldn -- "$keyfile" 2>/dev/null | LC_ALL=C awk 'NR == 1 { print $1 " " $3 " " $4 }') || rest=
   perms=${rest%% *}; gid=${rest##* }; uid=${rest#* }; uid=${uid%% *}
   me=$(id -u 2>/dev/null) || me=
-  case "$uid" in ''|*[!0123456789]*) me= ;; esac
+  case "$uid" in ''|*[!0123456789-]*) me= ;; esac
   [ -n "$me" ] || no_key "cannot tell who owns $(qp "$keyfile"): check that ls and id work here"
   [ "$uid" = "$me" ] || [ "$uid" = 0 ] \
     || no_key "$(qp "$keyfile") is owned by another account (uid $uid), which could change the recipient: $own"
+  if [ "$os" = Darwin ]; then
+    # shellcheck disable=SC2012  # the list's lines, after the file's own
+    acl=$(LC_ALL=C /bin/ls -lde -- "$keyfile" 2>/dev/null | LC_ALL=C awk 'NR > 1 && / allow (.*,)?(write|append|writesecurity|chown)(,|$)/ { n++ } END { print n + 0 }') || acl=
+    [ -n "$acl" ] || no_key "cannot read the access control list of $(qp "$keyfile"): check that /bin/ls works here"
+    [ "$acl" = 0 ] \
+      || no_key "$(qp "$keyfile") has an access control list that lets an account change it: remove the list (in its folder, run chmod -N handoff-$to.age), then compare --fingerprint with the recipient the agent reports, in case the file was changed"
+  fi
   case "$perms" in
     ?????w??[!w]*) ;;        # the group can write it: whose group, below
     ?????[!w]??[!w]*) return 0 ;;
     *) gid= ;;               # others can
   esac
   case "$perms" in *+) gid= ;; esac
-  if [ -n "$gid" ] && line=$(getent group "$gid" 2>/dev/null); then
+  if [ -n "$gid" ] && line=$(getent group "$gid" 2>/dev/null) \
+     && others=$(getent passwd 2>/dev/null | LC_ALL=C awk -F: -v g="$gid" -v u="$me" '$4 == g && $3 != u { n++ } END { print n + 0 }'); then
     name=${line%%:*}; members=${line##*:}
-    if [ "$name" = "$(id -un 2>/dev/null)" ] && { [ -z "$members" ] || [ "$members" = "$name" ]; }; then return 0; fi
+    if [ "$others" = 0 ] && [ "$name" = "$(id -un 2>/dev/null)" ] && { [ -z "$members" ] || [ "$members" = "$name" ]; }; then return 0; fi
   fi
   [ "$uid" = "$me" ] \
     || no_key "$(qp "$keyfile") can be changed by other accounts on this computer ($perms): $own"

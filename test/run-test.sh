@@ -2079,8 +2079,12 @@ grep -q '^FAIL recipient: .*handoff-shared.age can be changed by other accounts'
 # nobody else in it (Ubuntu and Debian save files that way by default). A stub
 # getent says who is in the group, so the answer doesn't depend on this machine.
 mkdir -p "$S/grpstub"
-group_is() {  # LINE ('' for a getent that finds nothing)
-  if [ -n "$1" ]; then printf '#!/bin/sh\necho "%s"\n' "$1"; else printf '#!/bin/sh\nexit 2\n'; fi >"$S/grpstub/getent"
+group_is() {  # LINE ('' for a getent that finds nothing) [ANOTHER PASSWD LINE]
+  { echo '#!/bin/sh'
+    [ -n "$1" ] || echo 'exit 2'
+    # shellcheck disable=SC2016  # $1 is the stub's own, written literally
+    printf 'case "$1" in group) echo "%s" ;; passwd) echo "%s:x:%s:%s::/:/bin/sh"; echo "%s" ;; esac\n' "$1" "$(id -un)" "$(id -u)" "$gid_n" "${2:-other:x:4242:4242::/:/bin/sh}"
+  } >"$S/grpstub/getent"
   chmod 755 "$S/grpstub/getent"
 }
 me_n=$(id -un); gid_n=$(stat_of %g "$K/handoff-shared.age")
@@ -2096,12 +2100,27 @@ for g in "$me_n:x:$gid_n:someone" "$me_n:x:$gid_n:$me_n,someone" "not-$me_n:x:$g
   expect_refusal "handoff.sh recipient file writable by a group that isn't the user's alone (${g:-unknown})" 1 "handoff-shared.age can be changed by other accounts on this computer (-rw-rw-r--" \
     env PATH="$S/grpstub:$PATH" bash "$K/handoff.sh" --to shared --fingerprint
 done
+# An account whose primary group it is isn't in the group's member list.
+group_is "$me_n:x:$gid_n:" "other:x:4242:$gid_n::/:/bin/sh"
+expect_refusal "handoff.sh recipient file writable by a group that is another account's primary group" 1 "handoff-shared.age can be changed by other accounts on this computer (-rw-rw-r--" \
+  env PATH="$S/grpstub:$PATH" bash "$K/handoff.sh" --to shared --fingerprint
 # With an access control list, the group's w can be another account's: refused
 # even with the user's own group. A stub ls adds the + that marks one.
 group_is "$me_n:x:$gid_n:"
 printf '#!/bin/sh\necho "-rw-rw-r--+ 1 %s %s 63 Jan 1 00:00 f"\n' "$(id -u)" "$gid_n" >"$S/grpstub/ls"; chmod 755 "$S/grpstub/ls"
 expect_refusal "handoff.sh recipient file writable through an access control list" 1 "handoff-shared.age can be changed by other accounts on this computer (-rw-rw-r--+" \
   env PATH="$S/grpstub:$PATH" bash "$K/handoff.sh" --to shared --fingerprint
+if [ "$(uname -s)" = Darwin ]; then
+  # There the list isn't in the mode bits at all: a real one, at mode 644.
+  chmod 644 "$K/handoff-shared.age"
+  /bin/chmod +a "nobody allow read" "$K/handoff-shared.age"
+  bash "$K/handoff.sh" --to shared --fingerprint >"$S/out" 2>"$S/err" || fail "handoff.sh refused a recipient file whose access control list only allows reading: $(cat "$S/err")"
+  /bin/chmod +a "nobody allow write" "$K/handoff-shared.age"
+  expect_refusal "handoff.sh recipient file writable through a macOS access control list" 1 "run chmod -N handoff-shared.age" \
+    bash "$K/handoff.sh" --to shared --fingerprint
+  /bin/chmod -N "$K/handoff-shared.age"
+  bash "$K/handoff.sh" --to shared --fingerprint >"$S/out" 2>"$S/err" || fail "handoff.sh refused a recipient file after chmod -N: $(cat "$S/err")"
+fi
 printf '#!/bin/sh\nexit 1\n' >"$S/grpstub/ls"
 expect_refusal "handoff.sh recipient file whose owner can't be read" 1 "cannot tell who owns" \
   env PATH="$S/grpstub:$PATH" bash "$K/handoff.sh" --to shared --fingerprint
@@ -2531,14 +2550,16 @@ expect_refusal "handoff.sh with an age that rejects the recipient" 1 "is not a v
 printf '#!/bin/sh\nif [ "$1" = --version ]; then echo v9.9.9-test; exit 0; fi\n[ "$(wc -c)" -eq 0 ] || { echo "age-stderr-at-encrypt" >&2; exit 1; }\n' >"$S/badage/age"
 expect_refusal "handoff.sh with an age that fails to encrypt" 1 "age failed to encrypt (age v9.9.9-test)" \
   env PATH="$S/badage:$PATH" "$BASH_BIN" "$K/handoff.sh" <<<"$pay"
+# age's own stderr there is not shown, as at every other age call.
+! grep -q age-stderr-at-encrypt "$S/err" || fail "handoff.sh showed age's stderr from a failed encrypt"
 # A version line shows only its printable ASCII: no hidden or control
 # character in it reaches the terminal (as consume.py's does).
 mkdir -p "$S/hidver"
 # shellcheck disable=SC2016  # $1 and $2 are the stub's own, written literally
-printf '#!/bin/sh\nif [ "$1" = --version ]; then printf "v9 \\343\\205\\244\\357\\270\\217\\033\\177~test\\n"; exit 0; fi\nexit 1\n' >"$S/hidver/age"
+printf '#!/bin/sh\nif [ "$1" = --version ]; then printf "  v9 \\343\\205\\244\\357\\270\\217\\033\\177~test  \\n"; exit 0; fi\nexit 1\n' >"$S/hidver/age"
 cp "$S/hidver/age" "$S/hidver/jq"
 # shellcheck disable=SC2016  # $1 and $2 are the stub's own, written literally
-printf '#!/bin/sh\ncase "$1" in --version) printf "v9 \\343\\205\\244\\357\\270\\217\\033\\177~test\\n" ;; -o) echo x >"$2" ;; *) exit 1 ;; esac\n' >"$S/hidver/age-keygen"
+printf '#!/bin/sh\ncase "$1" in --version) printf "  v9 \\343\\205\\244\\357\\270\\217\\033\\177~test  \\n" ;; -o) echo x >"$2" ;; *) exit 1 ;; esac\n' >"$S/hidver/age-keygen"
 chmod 755 "$S/hidver/age" "$S/hidver/age-keygen" "$S/hidver/jq"
 "$S/hidver/age" --version | LC_ALL=C grep -qF $'\xe3\x85\xa4\xef\xb8\x8f\x1b\x7f' || fail "the stub age's version has no hidden characters"
 expect_refusal "handoff.sh with hidden characters in the age version" 1 "is not a valid age recipient: age v9 ~test did not accept it" \
@@ -2550,8 +2571,6 @@ for l in "PASS age: v9 ~test" "PASS age-keygen: v9 ~test" "FAIL jq: jq 1.6 or ne
   grep -qxF "$l" "$S/out" || fail "--check-setup with hidden characters in a version didn't print '$l': $(cat -v "$S/out")"
 done
 echo "ok (a tool's version shows only printable ASCII)"
-# age's own stderr there is not shown, as at every other age call.
-! grep -q age-stderr-at-encrypt "$S/err" || fail "handoff.sh showed age's stderr from a failed encrypt"
 echo "ok"
 fi
 

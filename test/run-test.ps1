@@ -941,7 +941,18 @@ Write-Stub 'hidden'
 Assert-Refusal 'hidden characters in the age version' 1 'is not a valid age recipient: age v9 ~test did not accept it' (Invoke-Handoff -Script $hk -Pipe $PayFile -EnvSet @{ PATH = $stubPath })
 $r = Invoke-Handoff -Script $hk -ArgText '-CheckSetup' -EnvSet @{ PATH = $stubPath }
 Assert-True (($r.Out -split "`r?`n") -ccontains 'PASS age: v9 ~test') "-CheckSetup with hidden characters in the age version: $($r.Out)"
-Say 'ok (the age version shows only printable ASCII)'
+if ($OnWindows) {
+  $kgStub = Join-Path $stub 'age-keygen.cmd'
+  [IO.File]::WriteAllText($kgStub, "@echo off`r`nif `"%~1`"==`"--version`" (type `"$hidFile`"& exit /b 0)`r`nif `"%~1`"==`"-o`" (echo x>`"%~2`"& exit /b 0)`r`nexit /b 1`r`n", $Utf8)
+} else {
+  $kgStub = Join-Path $stub 'age-keygen'
+  [IO.File]::WriteAllText($kgStub, "#!/bin/sh`ncase `"`$1`" in --version) cat '$hidFile' ;; -o) echo x >`"`$2`" ;; *) exit 1 ;; esac`n", $Utf8)
+  [void](Invoke-Proc -Exe 'chmod' -Argv @('755', $kgStub))
+}
+$r = Invoke-Handoff -Script $hk -ArgText '-CheckSetup' -EnvSet @{ PATH = $stubPath }
+Assert-True (($r.Out -split "`r?`n") -ccontains 'PASS age-keygen: v9 ~test') "-CheckSetup with hidden characters in the age-keygen version: $($r.Out)"
+Remove-Item -LiteralPath $kgStub
+Say 'ok (the age and age-keygen versions show only printable ASCII)'
 
 # The caller's own tracing (Set-PSDebug -Trace 2 shows every assignment)
 # never prints the secret.
