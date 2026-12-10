@@ -1183,6 +1183,7 @@ fi
 if [ -n "$od" ] && [ -n "$rd" ] && [ -f "$od/handoff-other.age" ] && [ -f "$rd/handoff-other.age" ]; then
   expect_refusal "handoff.sh recipient file owned by another account" 1 "handoff-other.age is owned by another account (uid $(stat_of %u "$od/handoff-other.age")), which could change the recipient" \
     bash "$od/handoff.sh" --to other --fingerprint
+  grep -qF "remove any old handoff-other.age (rm" "$S/err" || fail "the refusal of another account's recipient file doesn't say to remove it first: $(cat "$S/err")"
   bash "$rd/handoff.sh" --to other --fingerprint >"$S/out" 2>"$S/err" || fail "handoff.sh refused a root-owned recipient file: $(cat "$S/err")"
   echo "ok (accepted: a recipient file owned by root)"
 else
@@ -2104,12 +2105,36 @@ done
 group_is "$me_n:x:$gid_n:" "other:x:4242:$gid_n::/:/bin/sh"
 expect_refusal "handoff.sh recipient file writable by a group that is another account's primary group" 1 "handoff-shared.age can be changed by other accounts on this computer (-rw-rw-r--" \
   env PATH="$S/grpstub:$PATH" bash "$K/handoff.sh" --to shared --fingerprint
+# shellcheck disable=SC2016  # $1 is the stub's own, written literally
+printf '#!/bin/sh\n[ "$1" = group ] || exit 2\necho "%s:x:%s:"\n' "$me_n" "$gid_n" >"$S/grpstub/getent"
+expect_refusal "handoff.sh recipient file writable by its group, with the accounts unreadable" 1 "handoff-shared.age can be changed by other accounts" \
+  env PATH="$S/grpstub:$PATH" bash "$K/handoff.sh" --to shared --fingerprint
 # With an access control list, the group's w can be another account's: refused
 # even with the user's own group. A stub ls adds the + that marks one.
 group_is "$me_n:x:$gid_n:"
 printf '#!/bin/sh\necho "-rw-rw-r--+ 1 %s %s 63 Jan 1 00:00 f"\n' "$(id -u)" "$gid_n" >"$S/grpstub/ls"; chmod 755 "$S/grpstub/ls"
 expect_refusal "handoff.sh recipient file writable through an access control list" 1 "handoff-shared.age can be changed by other accounts on this computer (-rw-rw-r--+" \
   env PATH="$S/grpstub:$PATH" bash "$K/handoff.sh" --to shared --fingerprint
+# BusyBox's ls has no +, so there no group is taken for the user's own.
+# shellcheck disable=SC2016  # $1 is the stub's own, written literally
+printf '#!/bin/sh\ncase "$1" in --help) echo "BusyBox v1.37.0 multi-call binary." >&2; exit 1 ;; esac\necho "-rw-rw-r-- 1 %s %s 63 Jan 1 00:00 f"\n' "$(id -u)" "$gid_n" >"$S/grpstub/ls"
+expect_refusal "handoff.sh recipient file writable by the user's own group, with BusyBox's ls" 1 "handoff-shared.age can be changed by other accounts on this computer (-rw-rw-r--" \
+  env PATH="$S/grpstub:$PATH" bash "$K/handoff.sh" --to shared --fingerprint
+# Root's file, writable by root's group: no chmod, which the user couldn't run.
+if [ "$(id -u)" != 0 ]; then
+  printf '#!/bin/sh\necho "-rw-rw-r-- 1 0 0 63 Jan 1 00:00 f"\n' >"$S/grpstub/ls"
+  group_is "root:x:0:"
+  expect_refusal "handoff.sh recipient file of root's, writable by its group" 1 "(-rw-rw-r--): keep handoff.sh in a folder only you can write" \
+    env PATH="$S/grpstub:$PATH" bash "$K/handoff.sh" --to shared --fingerprint
+fi
+# Git Bash: the mode shown isn't the real access, so there's no check.
+rm "$S/grpstub/ls"; chmod 646 "$K/handoff-shared.age"
+for os in MINGW64_NT-10.0 MSYS_NT-10.0 CYGWIN_NT-10.0; do
+  printf '#!/bin/sh\necho %s\n' "$os" >"$S/grpstub/uname"; chmod 755 "$S/grpstub/uname"
+  PATH="$S/grpstub:$PATH" bash "$K/handoff.sh" --to shared --fingerprint >"$S/out" 2>"$S/err" || fail "handoff.sh checked the recipient file's mode on $os: $(cat "$S/err")"
+done
+rm "$S/grpstub/uname"
+echo "ok (no recipient file mode check in Git Bash)"
 if [ "$(uname -s)" = Darwin ]; then
   # There the list isn't in the mode bits at all: a real one, at mode 644.
   chmod 644 "$K/handoff-shared.age"
@@ -2121,7 +2146,7 @@ if [ "$(uname -s)" = Darwin ]; then
   /bin/chmod -N "$K/handoff-shared.age"
   bash "$K/handoff.sh" --to shared --fingerprint >"$S/out" 2>"$S/err" || fail "handoff.sh refused a recipient file after chmod -N: $(cat "$S/err")"
 fi
-printf '#!/bin/sh\nexit 1\n' >"$S/grpstub/ls"
+printf '#!/bin/sh\nexit 1\n' >"$S/grpstub/ls"; chmod 755 "$S/grpstub/ls"
 expect_refusal "handoff.sh recipient file whose owner can't be read" 1 "cannot tell who owns" \
   env PATH="$S/grpstub:$PATH" bash "$K/handoff.sh" --to shared --fingerprint
 rm "$S/grpstub/ls" "$K/handoff-shared.age"
@@ -2557,7 +2582,8 @@ expect_refusal "handoff.sh with an age that fails to encrypt" 1 "age failed to e
 mkdir -p "$S/hidver"
 # shellcheck disable=SC2016  # $1 and $2 are the stub's own, written literally
 printf '#!/bin/sh\nif [ "$1" = --version ]; then printf "  v9 \\343\\205\\244\\357\\270\\217\\033\\177~test  \\n"; exit 0; fi\nexit 1\n' >"$S/hidver/age"
-cp "$S/hidver/age" "$S/hidver/jq"
+sed 's/; exit 0; fi/; echo second line; exit 0; fi/' "$S/hidver/age" >"$S/hidver/jq"
+grep -q 'second line' "$S/hidver/jq" || fail "the stub jq's version has no second line"
 # shellcheck disable=SC2016  # $1 and $2 are the stub's own, written literally
 printf '#!/bin/sh\ncase "$1" in --version) printf "  v9 \\343\\205\\244\\357\\270\\217\\033\\177~test  \\n" ;; -o) echo x >"$2" ;; *) exit 1 ;; esac\n' >"$S/hidver/age-keygen"
 chmod 755 "$S/hidver/age" "$S/hidver/age-keygen" "$S/hidver/jq"

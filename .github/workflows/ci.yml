@@ -123,7 +123,7 @@ jobs:
           sudo install -o root -g root -m 600 \
             test/test-dummy-identity.txt "$RUNNER_TEMP/root-owned-key.txt"
           echo "HANDOFF_TEST_OTHER_OWNER_KEY=$RUNNER_TEMP/root-owned-key.txt" >> "$GITHUB_ENV"
-      - name: Key directories owned by another account and by root, for the key-directory checks
+      - name: Key directories owned by another account and by root, for the key-directory and recipient-file checks
         # Each holds the runner's own 0600 copy of the dummy key: one in a
         # directory owned by nobody (refused), one in a root-owned 0755
         # directory (accepted). Beside it, handoff.sh and a recipient file
@@ -651,7 +651,7 @@ jobs:
           sudo install -o root -g wheel -m 600 \
             test/test-dummy-identity.txt "$RUNNER_TEMP/root-owned-key.txt"
           echo "HANDOFF_TEST_OTHER_OWNER_KEY=$RUNNER_TEMP/root-owned-key.txt" >> "$GITHUB_ENV"
-      - name: Key directories owned by another account and by root, for the key-directory checks
+      - name: Key directories owned by another account and by root, for the key-directory and recipient-file checks
         run: |
           for d in other-owner-dir:nobody root-dir:root; do
             dir="$RUNNER_TEMP/${d%%:*}"

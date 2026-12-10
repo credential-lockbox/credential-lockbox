@@ -81,7 +81,7 @@ qp() {
 
 # A tool's version, for a message: its first line, printable ASCII only, so no
 # hidden or control character in it reaches the terminal, and without the
-# blanks around it. As consume.py's.
+# blanks around it. As consume.py's, without its cap of 40 characters.
 version_line() {  # TEXT
   ( LC_ALL=C; v=${1%%$'\n'*}; v=${v//[! -~]/}
     v=${v#"${v%%[! ]*}"}; v=${v%"${v##*[! ]}"}; printf '%s' "$v" )
@@ -414,7 +414,8 @@ no_key() { echo "handoff.sh: $1" >&2; exit 1; }
 # member, and no other account with it as its primary group (which the member
 # list leaves out; a directory service that doesn't list its accounts can hide
 # one). Not with an access control list (ls's +), where the group's w can be
-# another account's. On macOS a list is apart from the mode bits, so it's read
+# another account's, nor with BusyBox's or Toybox's ls, which shows no +. On
+# macOS a list is apart from the mode bits, so it's read
 # too (/bin/ls: another ls first on PATH has no -e). ls -n, because it's POSIX
 # and reads the mode and owner at once. Not on Windows (Git Bash), where the
 # mode and owner shown aren't the real access; handoff.ps1 has no such check
@@ -423,7 +424,7 @@ check_recipient_owner() {
   local perms uid gid rest me line name members own os acl others
   os=$(uname -s 2>/dev/null) || os=
   case "$os" in MINGW*|MSYS*|CYGWIN*) return 0 ;; esac
-  own="keep handoff.sh in a folder only you can write, save the agent's recipient beside it yourself, then compare --fingerprint with the recipient the agent reports"
+  own="keep handoff.sh in a folder only you can write, remove any old handoff-$to.age (rm: saving over it keeps its owner), save the agent's recipient there again, then compare --fingerprint with the recipient the agent reports"
   # shellcheck disable=SC2012  # only the fields before the name are read
   rest=$(LC_ALL=C ls -ldn -- "$keyfile" 2>/dev/null | LC_ALL=C awk 'NR == 1 { print $1 " " $3 " " $4 }') || rest=
   perms=${rest%% *}; gid=${rest##* }; uid=${rest#* }; uid=${uid%% *}
@@ -445,6 +446,8 @@ check_recipient_owner() {
     *) gid= ;;               # others can
   esac
   case "$perms" in *+) gid= ;; esac
+  # shellcheck disable=SC2012  # its help text, not a listing
+  case "$(LC_ALL=C ls --help 2>&1 | head -n 1)" in BusyBox*|Toybox*) gid= ;; esac
   if [ -n "$gid" ] && line=$(getent group "$gid" 2>/dev/null) \
      && others=$(getent passwd 2>/dev/null | LC_ALL=C awk -F: -v g="$gid" -v u="$me" '$4 == g && $3 != u { n++ } END { print n + 0 }'); then
     name=${line%%:*}; members=${line##*:}
