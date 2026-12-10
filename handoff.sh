@@ -629,8 +629,9 @@ printf '%s' "$SECRET_JSON" | jq -Rjs . 2>/dev/null | cmp -s - <(printf '%s' "$SE
 # strings, and several concatenated values. With the checks below, this
 # refuses every payload consume.py would refuse for its shape or fields
 # (not UTF-8, a lone surrogate, no "svc", a value that isn't a string, a
-# NUL, an empty credential field, no known credential field), here, early,
-# where the human can see why; only the label match is left to consume.py.
+# NUL, an empty credential field, no known credential field), and an "svc"
+# no --label can equal, here, early, where the human can see why; only the
+# label match is left to consume.py.
 printf '%s' "$SECRET_JSON" | jq -e -s \
   'length==1 and (.[0]|type)=="object"
    and (.[0].svc|type)=="string" and (.[0].svc|length)>0
@@ -655,19 +656,23 @@ sj=
 # parsed (a repeated key counts the last one, as in consume.py): a NUL in any
 # value (\u0000; consume.py refuses one in a credential field, and a NUL
 # can't go into an environment variable), an empty credential field, and no
-# credential field at all. KNOWN_FIELDS is consume.py's DEFAULT_ENV_MAP's
-# keys, and handoff.ps1's $KnownFields; run-test.sh checks all three agree.
-# jq prints only one of four fixed words, never anything from the payload.
+# credential field at all. And an "svc" that consume.py refuses as a --label
+# (issue #16): a character outside printable ASCII, or only spaces.
+# KNOWN_FIELDS is consume.py's DEFAULT_ENV_MAP's keys, and handoff.ps1's
+# $KNOWN_FIELDS; run-test.sh and run-test.ps1 check that they agree.
+# jq prints only one of five fixed words, never anything from the payload.
 KNOWN_FIELDS='username password api_key_id api_key_secret token_id token_secret private_key app_id installation_id'
 fields=$(printf '%s' "$SECRET_JSON" | jq -r -s --arg known "$KNOWN_FIELDS" \
   '.[0] as $p | ($known | split(" ")) as $k
    | if any($p[]; any(explode[]; . == 0)) then "nul"
+     elif any($p.svc | explode[]; . < 32 or . > 126) or all($p.svc | explode[]; . == 32) then "svc"
      elif any($k[]; . as $f | $p[$f] == "") then "empty"
      elif any($k[]; . as $f | $p | has($f)) then "ok"
      else "none" end' 2>/dev/null) || fields=
 case "$fields" in
   ok) ;;
   nul) printf '%s\n' 'handoff.sh: a value contains a NUL character (\u0000), aborting' >&2; exit 1 ;;
+  svc) echo 'handoff.sh: "svc" can use only unaccented English letters (a-z, A-Z), digits, spaces and common punctuation, and not spaces alone. Use the exact label your agent gave you. Other fields, such as the password, can use any language. Aborting' >&2; exit 1 ;;
   empty) echo "handoff.sh: a credential field is empty, aborting" >&2; exit 1 ;;
   none) echo "handoff.sh: no known credential field (one of: ${KNOWN_FIELDS// /, }), aborting" >&2; exit 1 ;;
   *) bad_json ;;

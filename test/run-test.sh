@@ -1007,13 +1007,20 @@ expect_refusal "no --label" 1 "--label is required" \
   consume --check --blob-file blob-age.txt
 # A non-ASCII label is refused before decrypting, whatever the locale (#77):
 # argv and svc were decoded differently, so it could never match under some.
-expect_refusal "non-ASCII --label" 1 "--label must be ASCII" \
+expect_refusal "non-ASCII --label" 1 "--label must be printable ASCII" \
   consume --label 'svc-日本' --check --blob-file blob-age.txt
-expect_refusal "non-ASCII --label, C locale" 1 "--label must be ASCII" \
+expect_refusal "non-ASCII --label, C locale" 1 "--label must be printable ASCII" \
   env LC_ALL=C python3 -X utf8=0 -I ../consume.py --label 'svc-日本' --check --blob-file blob-age.txt
 # Before the key or the blob is read: neither exists here.
-expect_refusal "non-ASCII --label, before any read" 1 "--label must be ASCII" \
+expect_refusal "non-ASCII --label, before any read" 1 "--label must be printable ASCII" \
   env HANDOFF_PRIVKEY=/nonexistent/key python3 -I ../consume.py --label 'svc-日本' --check --blob-file "$S/no-such-blob"
+# So is one with a control character, or only spaces (issue #16), shown
+# escaped.
+for l in $'a\nb' $'\x01a' $'a\x1f' $'a\x1b[31m' $'a\x7f' ' ' '   '; do
+  expect_refusal "--label $(printf '%q' "$l")" 1 "--label must be printable ASCII and not only spaces, and '" \
+    env HANDOFF_PRIVKEY=/nonexistent/key python3 -I ../consume.py --label "$l" --check --blob-file "$S/no-such-blob"
+  ! LC_ALL=C grep -q '[[:cntrl:]]' "$S/err" || fail "the --label refusal printed a control character: $(LC_ALL=C cat -v "$S/err")"
+done
 printf '\377\376' > "$S/not-text.txt"
 expect_refusal "blob file not text" 1 "as text" \
   consume --label example --check --blob-file "$S/not-text.txt"
@@ -2059,8 +2066,8 @@ done
 # The payload shapes, one table shared with run-test.ps1 (payload-cases.json):
 # {name, payload or payload_base64 (bytes that aren't text, or raw UTF-8 that
 # a console could re-encode), exit, stderr_contains}. Each runs on stdin and
-# as FILE; an accepted one's blob must open with consume.py --check and
-# decrypt to the input's bytes (less a leading BOM and trailing LFs).
+# as FILE; an accepted one's blob must open with consume.py --check under its
+# own svc and decrypt to the input's bytes (less a leading BOM and trailing LFs).
 npc=$(jq length payload-cases.json)
 [ "$npc" -gt 0 ] || fail "payload-cases.json is empty"
 for i in $(seq 0 $(( npc - 1 ))); do
@@ -2075,6 +2082,8 @@ for i in $(seq 0 $(( npc - 1 ))); do
   c_exit=$(jq -r ".[$i].exit" payload-cases.json)
   c_msg=$(jq -r ".[$i].stderr_contains" payload-cases.json)
   if [ "$c_exit" = 0 ]; then
+    c_label=$(python3 -I -c 'import json, sys
+print(json.loads(open(sys.argv[1], "rb").read().decode("utf-8-sig"))["svc"])' "$S/pc-in")
     for how in stdin FILE; do
       if [ "$how" = stdin ]; then
         bash "$S/hd/handoff.sh" <"$S/pc-in" >"$S/out" 2>"$S/err" || { cat "$S/err" >&2; fail "payload case $c_name ($how): refused"; }
@@ -2084,7 +2093,7 @@ for i in $(seq 0 $(( npc - 1 ))); do
       grep -qF -- "$c_msg" "$S/err" || fail "payload case $c_name ($how): stderr lacks \"$c_msg\""
       [ "$(wc -l <"$S/out")" -eq 1 ] || fail "payload case $c_name ($how): stdout is not one line"
       no_dummy_in "$S/out" "$S/err"
-      consume --label example --check --blob-file "$S/out" >/dev/null 2>"$S/cerr" \
+      consume --label "$c_label" --check --blob-file "$S/out" >/dev/null 2>"$S/cerr" \
         || { cat "$S/cerr" >&2; fail "payload case $c_name ($how): consume.py --check refused the blob"; }
       # What handoff.sh encrypted, byte for byte: the input with a leading
       # UTF-8 byte-order mark dropped and its trailing line feeds dropped
