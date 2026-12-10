@@ -236,8 +236,11 @@ jobs:
           if [ "$rc" = 0 ]; then
             echo "release $TAG already exists; not attesting or publishing again. Delete it first if it must be redone."
             exit 1
-          elif [ "$rc" != 1 ]; then
+          elif [ "$rc" = 2 ]; then
             echo "not attesting or publishing $TAG: run Release again on the tag (CONTRIBUTING.md, Releases)"
+            exit 1
+          elif [ "$rc" != 1 ]; then
+            echo "not attesting or publishing $TAG: release-exists.sh didn't run (exit $rc); check this job's checkout of .github/scripts"
             exit 1
           fi
 

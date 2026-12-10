@@ -469,8 +469,18 @@ jobs:
           }
           step 1 0 "" "release v1.2.3 already exists"
           step 0 1 "release not found" ""
-          step 1 1 "error connecting to api.github.com" "not attesting or publishing v1.2.3"
-          step 1 4 "release not found" "not attesting or publishing v1.2.3"
+          step 1 1 "error connecting to api.github.com" "not attesting or publishing v1.2.3: run Release again on the tag"
+          step 1 4 "release not found" "not attesting or publishing v1.2.3: run Release again on the tag"
+          # Without the publish job's checkout, the script isn't there: stop,
+          # and say so rather than ask for a re-run.
+          rc=0; (cd "$RUNNER_TEMP" && PATH="$stub:$PATH" GITHUB_REPOSITORY=o/r TAG=v1.2.3 bash -e "$RUNNER_TEMP/refuse.sh") >"$RUNNER_TEMP/refuse.out" 2>&1 || rc=$?
+          if [ "$rc" != 1 ] || ! grep -qF "release-exists.sh didn't run" "$RUNNER_TEMP/refuse.out"; then
+            echo "release.yml's step without the script: exit $rc: $(cat "$RUNNER_TEMP/refuse.out")"; exit 1
+          fi
+          # The publish job checks out .github/scripts before that step.
+          [ "$(yq -r '[.jobs.publish.steps[] | select(.uses == "actions/checkout@*")] | length' .github/workflows/release.yml)" = 1 ] || { echo "the publish job has no single checkout"; exit 1; }
+          [ "$(yq -r '.jobs.publish.steps[] | select(.uses == "actions/checkout@*") | .with."sparse-checkout"' .github/workflows/release.yml)" = .github/scripts ] || { echo "the publish job doesn't check out .github/scripts"; exit 1; }
+          [ "$(yq -r '.jobs.publish.steps[] | select(.uses == "actions/checkout@*") | .with."persist-credentials"' .github/workflows/release.yml)" = false ] || { echo "the publish job's checkout keeps its credentials"; exit 1; }
       - name: The install pages' verify markers are enforced (a missing or unclosed pair fails)
         run: |
           fence=$(printf "\140\140\140sh")
