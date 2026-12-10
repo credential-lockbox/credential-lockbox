@@ -1100,7 +1100,7 @@ expect_refusal "missing key" 1 "cannot read private key" \
   env HANDOFF_PRIVKEY="$S/no-such-key.txt" python3 ../consume.py --label example --check --blob-file blob-age.txt
 # A path is shown with every character outside printable ASCII escaped (issue
 # #16): Python's repr leaves U+3164, U+FE0F and U+115F as they are. The grep
-# covers the messages no test here reaches.
+# catches a return to repr in the messages no test here reaches.
 for ch in $'\xe3\x85\xa4:\\u3164' $'\xef\xb8\x8f:\\ufe0f' $'\xe1\x85\x9f:\\u115f' $'\xc3\xa9:\\xe9'; do
   raw=${ch%%:*}; esc=${ch#*:}
   expect_refusal "a missing key with $esc in its path" 1 "cannot read private key at '$S/a${esc}b.txt'" \
@@ -1109,11 +1109,14 @@ for ch in $'\xe3\x85\xa4:\\u3164' $'\xef\xb8\x8f:\\ufe0f' $'\xe1\x85\x9f:\\u115f
 done
 ! grep -nE '!r[:}]|repr\(' ../consume.py || fail "consume.py shows a value with repr, which leaves some invisible characters raw (use !a)"
 # Nor does the chmod advice put such a path in a command to paste.
-hd2="$S/k"$'\xe3\x85\xa4'"x"; mkdir "$hd2"; cp "$TMPKEY" "$hd2/id.txt"; chmod 600 "$hd2/id.txt"; chmod 770 "$hd2"
-expect_refusal "a group-writable key directory with a hidden character" 1 "is writable by others (mode 0770); stop and report it to the user, who removes group and other write access with chmod go-w by hand" \
-  env PYTHONUTF8=1 HANDOFF_PRIVKEY="$hd2/id.txt" python3 ../consume.py --label example --check --blob-file blob-age.txt
-! LC_ALL=C grep -qF $'\xe3\x85\xa4' "$S/err" || fail "consume.py's chmod advice printed a hidden character raw"
-rm -rf "$hd2"
+# A newline is ASCII, but would split the command over two lines.
+for ch in $'\xe3\x85\xa4' $'\n'; do
+  hd2="$S/k${ch}x"; mkdir "$hd2"; cp "$TMPKEY" "$hd2/id.txt"; chmod 600 "$hd2/id.txt"; chmod 770 "$hd2"
+  expect_refusal "a group-writable key directory with $(cq "$ch") in its name" 1 "is writable by others (mode 0770); stop and report it to the user, who removes group and other write access with chmod go-w by hand" \
+    env PYTHONUTF8=1 HANDOFF_PRIVKEY="$hd2/id.txt" python3 ../consume.py --label example --check --blob-file blob-age.txt
+  case "$(cat "$S/err")" in *"$ch"*) fail "consume.py's chmod advice printed $(cq "$ch") raw" ;; esac
+  rm -rf "$hd2"
+done
 # A key file owned by another user is refused, even at mode 0600. It needs a
 # file this account doesn't own, so: $HANDOFF_TEST_OTHER_OWNER_KEY if set (CI
 # makes a root-owned 0600 copy of the dummy key), else a root-owned,
