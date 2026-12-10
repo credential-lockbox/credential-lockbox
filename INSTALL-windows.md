@@ -37,7 +37,7 @@ if ((Get-FileHash .\handoff.ps1 -Algorithm SHA256).Hash -ne $expected) { throw '
 
 Only then remove the Mark of the Web with `Unblock-File .\handoff.ps1`, and run it as “Running handoff.ps1 on Windows” says.
 
-**With `gh`,** you can also check where the file was built: `gh attestation verify .\handoff.ps1 --repo credential-lockbox/credential-lockbox --signer-workflow credential-lockbox/credential-lockbox/.github/workflows/release.yml --source-ref refs/tags/vX.Y.Z` proves it came from this repository's release workflow, run for that release's tag.
+**With `gh`,** you can also check where the file was built: `gh attestation verify .\handoff.ps1 --repo credential-lockbox/credential-lockbox --signer-workflow credential-lockbox/credential-lockbox/.github/workflows/release.yml --source-ref refs/tags/vX.Y.Z` proves it came from this repository's release workflow, run for that release's tag. The checksum is what ties it to the release itself: a run whose release was deleted or never created can leave an attestation for that tag too.
 
 **With Git,** `git clone --branch vX.Y.Z https://github.com/credential-lockbox/credential-lockbox` gets the same files, in `credential-lockbox/`; run the script from there. Git isn't required.
 

@@ -34,7 +34,7 @@ shasum -a 256 -c --ignore-missing SHA256SUMS
 chmod +x handoff.sh
 ```
 
-**With `gh`,** you can also check where the file was built: `gh attestation verify handoff.sh --repo credential-lockbox/credential-lockbox --signer-workflow credential-lockbox/credential-lockbox/.github/workflows/release.yml --source-ref refs/tags/vX.Y.Z` proves it came from this repository's release workflow, run for that release's tag.
+**With `gh`,** you can also check where the file was built: `gh attestation verify handoff.sh --repo credential-lockbox/credential-lockbox --signer-workflow credential-lockbox/credential-lockbox/.github/workflows/release.yml --source-ref refs/tags/vX.Y.Z` proves it came from this repository's release workflow, run for that release's tag. The checksum is what ties it to the release itself: a run whose release was deleted or never created can leave an attestation for that tag too.
 
 **With Git,** `git clone --branch vX.Y.Z https://github.com/credential-lockbox/credential-lockbox` gets the same files, in `credential-lockbox/`; run the script from there. Git isn't required.
 

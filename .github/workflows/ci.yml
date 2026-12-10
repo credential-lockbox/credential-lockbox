@@ -457,6 +457,20 @@ jobs:
           [ "$rc" = 2 ] || { echo "no TAG: exit $rc, want 2"; exit 1; }
           rc=0; PATH="$stub:$PATH" env -u GITHUB_REPOSITORY "$s" v1.2.3 2>/dev/null || rc=$?
           [ "$rc" = 2 ] || { echo "no GITHUB_REPOSITORY: exit $rc, want 2"; exit 1; }
+          # release.yml's own step: only "no release" lets the run go on.
+          yq -r '.jobs.publish.steps[] | select(.name == "Refuse if the release already exists") | .run' .github/workflows/release.yml > "$RUNNER_TEMP/refuse.sh"
+          grep -qF release-exists.sh "$RUNNER_TEMP/refuse.sh" || { echo "release.yml's release-exists step not found"; exit 1; }
+          step() {  # WANT_RC STUB_RC STUB_STDERR WANT_OUT
+            local rc=0
+            printf '#!/bin/sh\nprintf "%%s\\n" "%s" >&2\nexit %s\n' "$3" "$2" > "$stub/gh"
+            PATH="$stub:$PATH" GITHUB_REPOSITORY=o/r TAG=v1.2.3 bash -e "$RUNNER_TEMP/refuse.sh" >"$RUNNER_TEMP/refuse.out" 2>&1 || rc=$?
+            [ "$rc" = "$1" ] || { echo "release.yml's step with gh exit $2 '$3': exit $rc, want $1: $(cat "$RUNNER_TEMP/refuse.out")"; exit 1; }
+            [ -z "$4" ] || grep -qF -- "$4" "$RUNNER_TEMP/refuse.out" || { echo "release.yml's step with gh exit $2 '$3': output lacks '$4': $(cat "$RUNNER_TEMP/refuse.out")"; exit 1; }
+          }
+          step 1 0 "" "release v1.2.3 already exists"
+          step 0 1 "release not found" ""
+          step 1 1 "error connecting to api.github.com" "not attesting or publishing v1.2.3"
+          step 1 4 "release not found" "not attesting or publishing v1.2.3"
       - name: The install pages' verify markers are enforced (a missing or unclosed pair fails)
         run: |
           fence=$(printf "\140\140\140sh")

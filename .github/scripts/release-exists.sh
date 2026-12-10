@@ -5,6 +5,8 @@
 # nothing else on stderr), and 2 when it can't tell (a network error, bad
 # credentials, rate limiting, any other answer), with gh's own message on
 # stderr. release.yml stops on 2 rather than read it as no release.
+# gh says "release not found" for a repository it can't find or read, too:
+# in release.yml that's the running repository, read with its own token.
 set -uo pipefail
 export LC_ALL=C
 
