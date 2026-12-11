@@ -402,7 +402,12 @@ recipient_of() {  # FILE
     return 1
   fi
   if ! key_type recipient "$out" >/dev/null; then
-    echo "cannot load the age identity at $(qp "$f")" >&2
+    # (age-keygen 1.0.0 exits 0 on a post-quantum identity, printing no recipient.)
+    if [ "$id_type" = post-quantum ]; then
+      echo "cannot load the age identity at $(qp "$f"): it is a post-quantum key, and post-quantum keys need age 1.3.0 or newer (README.md, Installing age)" >&2
+    else
+      echo "cannot load the age identity at $(qp "$f")" >&2
+    fi
     return 1
   fi
   printf '%s\n' "$out"

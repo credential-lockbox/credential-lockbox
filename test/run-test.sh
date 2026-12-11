@@ -529,6 +529,7 @@ base64 -d <"$S/blob-max" | "$AGE" -d -i "$TMPKEY" | cmp -s - <(printf '%s' "$big
 # fits consume.py's cap and opens with the post-quantum identity.
 install_handoff handoff-test-pq.age "$S/hdpq/handoff.sh"
 cp test-dummy-identity-pq.txt "$S/dummy-identity-pq.txt"; chmod 600 "$S/dummy-identity-pq.txt"
+if [ "$AGE_PQ" = 1 ]; then
 bash "$S/hdpq/handoff.sh" <<<"$big" >"$S/blob-max-pq" 2>"$S/err" || { cat "$S/err" >&2; fail "handoff.sh refused a $max_payload-byte payload to a post-quantum recipient"; }
 ! grep -q "classic age key" "$S/err" || fail "handoff.sh gave a post-quantum recipient the classic-key note"
 blob_chars=$(( $(wc -c < "$S/blob-max-pq") - 1 ))
@@ -542,15 +543,27 @@ print(len(os.environ["SERVICE_PRIVATE_KEY"]))
 ')
 [ "$out" = "$(( max_payload - 34 ))" ] || fail "the maximum payload did not round-trip with the post-quantum key ($out)"
 echo "ok (a maximum payload fits for both key types)"
-# The same blob saved wrapped at 76 columns (as base64 tools wrap): the line
-# breaks don't count toward the cap, from a file as from --blob.
-# (The post-quantum one, the larger.)
-fold -w 76 "$S/blob-max-pq" >"$S/blob-max-wrapped"
+wrap_src="$S/blob-max-pq" wrap_key="$S/dummy-identity-pq.txt"
+else
+  # An age before 1.3.0: handoff.sh refuses the post-quantum recipient and
+  # names the version it needs.
+  expect_refusal "a post-quantum recipient, age before 1.3.0" 1 "post-quantum keys need age 1.3.0 or newer" \
+    bash "$S/hdpq/handoff.sh" <<<"$big"
+  # The wrapped-blob check below then uses a classic blob near the cap,
+  # made by age directly (handoff.sh's own maximum is shorter).
+  python3 -c 'print("{\"svc\":\"example\",\"password\":\"" + "x" * 48370 + "\"}", end="")' \
+    | "$AGE" -r "$(cat handoff-test.age)" | base64 | tr -d '\n' >"$S/blob-near-cap"; echo >>"$S/blob-near-cap"
+  wrap_src="$S/blob-near-cap" wrap_key="$TMPKEY"
+fi
+# A blob near the cap saved wrapped at 76 columns (as base64 tools wrap): the
+# line breaks don't count toward the cap, from a file as from --blob.
+fold -w 76 "$wrap_src" >"$S/blob-max-wrapped"
+[ "$(tr -d '\n' < "$S/blob-max-wrapped" | wc -c)" -le "$max_blob" ] || fail "test setup: the wrapped blob is over $max_blob characters without its line breaks"
 [ "$(wc -c < "$S/blob-max-wrapped")" -gt "$max_blob" ] || fail "test setup: the wrapped maximum blob is not over $max_blob characters raw"
-HANDOFF_PRIVKEY="$S/dummy-identity-pq.txt" consume --label example --check --blob-file "$S/blob-max-wrapped" >"$S/out" 2>"$S/err" \
+HANDOFF_PRIVKEY="$wrap_key" consume --label example --check --blob-file "$S/blob-max-wrapped" >"$S/out" 2>"$S/err" \
   || { cat "$S/err" >&2; fail "a maximum blob wrapped at 76 columns was refused from a file"; }
 grep -qxF "svc: matches label 'example'" "$S/out" || fail "a wrapped maximum blob from a file did not pass --check"
-HANDOFF_PRIVKEY="$S/dummy-identity-pq.txt" consume --label example --check --blob "$(cat "$S/blob-max-wrapped")" >"$S/out" 2>"$S/err" \
+HANDOFF_PRIVKEY="$wrap_key" consume --label example --check --blob "$(cat "$S/blob-max-wrapped")" >"$S/out" 2>"$S/err" \
   || { cat "$S/err" >&2; fail "a maximum blob wrapped at 76 columns was refused from --blob"; }
 # A file over the raw bound (twice the cap, line breaks included) is refused
 # as it is read, with that bound named.
