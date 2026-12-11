@@ -427,6 +427,64 @@ jobs:
           rc=0; echo v0.5.1 | PATH="$RUNNER_TEMP/badgrep:$PATH" $s v0.6.0 2>/dev/null || rc=$?
           [ "$rc" != 0 ] || { echo "a failing grep passed"; exit 1; }
           for t in 0.6.0 v0.6 v0.6.0-rc1 v0.06.0 "" "$(printf 'v0.6.0\nx')"; do expect 2 "$t" "$live"; done
+      - name: release-exists.sh on a stub gh
+        # release.yml refuses to attest when the release already exists, and
+        # stops when it can't tell: only gh's "release not found" is no release.
+        run: |
+          s="$PWD/.github/scripts/release-exists.sh"
+          stub="$RUNNER_TEMP/gh-stub"; mkdir -p "$stub"
+          expect() {  # WANT_RC STUB_RC STUB_STDERR [WANT_STDERR]
+            local rc=0
+            printf '#!/bin/sh\nprintf "%%s\\n" "$*" > "%s/args"\nprintf "%%s\\n" "%s" >&2\nexit %s\n' "$stub" "$3" "$2" > "$stub/gh"
+            chmod +x "$stub/gh"
+            PATH="$stub:$PATH" GITHUB_REPOSITORY=o/r "$s" v1.2.3 2>"$RUNNER_TEMP/re.err" || rc=$?
+            [ "$rc" = "$1" ] || { echo "gh exit $2 with '$3': exit $rc, want $1 ($(cat "$RUNNER_TEMP/re.err"))"; exit 1; }
+            [ -z "${4-}" ] || grep -qF -- "$4" "$RUNNER_TEMP/re.err" || { echo "gh exit $2 with '$3': stderr lacks '$4': $(cat "$RUNNER_TEMP/re.err")"; exit 1; }
+          }
+          expect 0 0 ""
+          [ "$(cat "$stub/args")" = "release view v1.2.3 --repo o/r --json tagName" ] || { echo "wrong gh call: $(cat "$stub/args")"; exit 1; }
+          expect 1 1 "release not found"
+          # Anything else is "can't tell": a network error, bad credentials,
+          # rate limiting, or a message that only contains the words.
+          expect 2 1 "non-200 OK status code: 401 Unauthorized" "non-200 OK status code: 401 Unauthorized"
+          expect 2 1 "error connecting to api.github.com" "could not tell whether release v1.2.3 exists"
+          expect 2 1 "release not found (HTTP 502)"
+          expect 2 1 ""
+          expect 2 2 "release not found"
+          expect 2 4 "release not found"
+          # Without its arguments it stops, and never says "no release".
+          rc=0; PATH="$stub:$PATH" GITHUB_REPOSITORY=o/r "$s" 2>/dev/null || rc=$?
+          [ "$rc" = 2 ] || { echo "no TAG: exit $rc, want 2"; exit 1; }
+          rc=0; PATH="$stub:$PATH" env -u GITHUB_REPOSITORY "$s" v1.2.3 2>/dev/null || rc=$?
+          [ "$rc" = 2 ] || { echo "no GITHUB_REPOSITORY: exit $rc, want 2"; exit 1; }
+          # release.yml's own step: only "no release" lets the run go on.
+          yq -r '.jobs.publish.steps[] | select(.name == "Refuse if the release already exists") | .run' .github/workflows/release.yml > "$RUNNER_TEMP/refuse.sh"
+          grep -qF release-exists.sh "$RUNNER_TEMP/refuse.sh" || { echo "release.yml's release-exists step not found"; exit 1; }
+          step() {  # WANT_RC STUB_RC STUB_STDERR WANT_OUT
+            local rc=0
+            printf '#!/bin/sh\nprintf "%%s\\n" "%s" >&2\nexit %s\n' "$3" "$2" > "$stub/gh"
+            PATH="$stub:$PATH" GITHUB_REPOSITORY=o/r TAG=v1.2.3 bash -e "$RUNNER_TEMP/refuse.sh" >"$RUNNER_TEMP/refuse.out" 2>&1 || rc=$?
+            [ "$rc" = "$1" ] || { echo "release.yml's step with gh exit $2 '$3': exit $rc, want $1: $(cat "$RUNNER_TEMP/refuse.out")"; exit 1; }
+            [ -z "$4" ] || grep -qF -- "$4" "$RUNNER_TEMP/refuse.out" || { echo "release.yml's step with gh exit $2 '$3': output lacks '$4': $(cat "$RUNNER_TEMP/refuse.out")"; exit 1; }
+          }
+          step 1 0 "" "release v1.2.3 already exists"
+          step 0 1 "release not found" ""
+          step 1 1 "error connecting to api.github.com" "not attesting or publishing v1.2.3: run Release again on the tag"
+          step 1 4 "release not found" "not attesting or publishing v1.2.3: run Release again on the tag"
+          # Without the publish job's checkout, the script isn't there: stop,
+          # and say so rather than ask for a re-run.
+          rc=0; (cd "$RUNNER_TEMP" && PATH="$stub:$PATH" GITHUB_REPOSITORY=o/r TAG=v1.2.3 bash -e "$RUNNER_TEMP/refuse.sh") >"$RUNNER_TEMP/refuse.out" 2>&1 || rc=$?
+          if [ "$rc" != 1 ] || ! grep -qF "release-exists.sh didn't run" "$RUNNER_TEMP/refuse.out"; then
+            echo "release.yml's step without the script: exit $rc: $(cat "$RUNNER_TEMP/refuse.out")"; exit 1
+          fi
+          # The publish job checks out .github/scripts before that step.
+          [ "$(yq -r '[.jobs.publish.steps[] | select(.uses == "actions/checkout@*")] | length' .github/workflows/release.yml)" = 1 ] || { echo "the publish job has no single checkout"; exit 1; }
+          [ "$(yq -r '.jobs.publish.steps[] | select(.uses == "actions/checkout@*") | .with."sparse-checkout"' .github/workflows/release.yml)" = .github/scripts ] || { echo "the publish job doesn't check out .github/scripts"; exit 1; }
+          [ "$(yq -r '.jobs.publish.steps[] | select(.uses == "actions/checkout@*") | .with."persist-credentials"' .github/workflows/release.yml)" = false ] || { echo "the publish job's checkout keeps its credentials"; exit 1; }
+          [ "$(yq -r '.jobs.publish.steps[] | select(.uses == "actions/checkout@*") | .with.ref' .github/workflows/release.yml)" = null ] || { echo "the publish job's checkout names a ref: it must be the tagged commit build checked"; exit 1; }
+          co=$(yq -r '.jobs.publish.steps | to_entries | .[] | select(.value.uses == "actions/checkout@*") | .key' .github/workflows/release.yml)
+          rf=$(yq -r '.jobs.publish.steps | to_entries | .[] | select(.value.name == "Refuse if the release already exists") | .key' .github/workflows/release.yml)
+          [ "$co" -lt "$rf" ] || { echo "the publish job's checkout comes after the release-exists step"; exit 1; }
       - name: The install pages' verify markers are enforced (a missing or unclosed pair fails)
         run: |
           fence=$(printf "\140\140\140sh")

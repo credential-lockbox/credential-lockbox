@@ -198,6 +198,13 @@ jobs:
       id-token: write # sign the attestations
       attestations: write # store the attestations
     steps:
+      # Only .github/scripts, for release-exists.sh, at the tagged commit
+      # build checked; the assets come from build's artifacts, not from here.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+          sparse-checkout-cone-mode: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: release-assets
@@ -217,13 +224,23 @@ jobs:
 
       - name: Refuse if the release already exists
         # Before attesting, so a re-run after a published release does not
-        # attest again.
+        # attest again. Only gh's "release not found" counts as no release
+        # (the script is tested in CI): a network error, say, stops the run
+        # here instead of attesting.
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ needs.build.outputs.tag }}
         run: |
-          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+          rc=0
+          .github/scripts/release-exists.sh "$TAG" || rc=$?
+          if [ "$rc" = 0 ]; then
             echo "release $TAG already exists; not attesting or publishing again. Delete it first if it must be redone."
+            exit 1
+          elif [ "$rc" = 2 ]; then
+            echo "not attesting or publishing $TAG: run Release again on the tag (CONTRIBUTING.md, Releases)"
+            exit 1
+          elif [ "$rc" != 1 ]; then
+            echo "not attesting or publishing $TAG: release-exists.sh didn't run (exit $rc); check this job's checkout of .github/scripts"
             exit 1
           fi
 
