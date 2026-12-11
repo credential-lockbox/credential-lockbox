@@ -92,7 +92,9 @@ CLASSIC_NOTE="a classic age key: it works, and an agent with age 1.4.0 or newer 
 
 # Prints the KEY_TYPES name of TEXT as a recipient or an identity line, or
 # fails if it is neither of a listed type. Its argument only. agent-setup.sh
-# has the same function; run-test.sh checks that the two agree.
+# has the same function. run-test.sh checks that the KEY_TYPES tables and the
+# alphabets are the same; the two functions are not compared, only each one's
+# refusals, through its own script's tests.
 key_type() {  # recipient|identity TEXT
   local kind=$1 text=$2 row prefix len alpha body IFS
   # One row at a time, split on blanks (no here-document: bash before 5.1

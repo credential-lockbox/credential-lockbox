@@ -310,7 +310,8 @@ keygen_cannot_run() {  # RC
 # file in it. Returns 1 if the file can't be used at all (missing, a symlink,
 # loose, someone else's, unreadable, too big, or age-keygen won't run or load
 # it), 2 if it was read and isn't one plain age identity (an RSA key from
-# 0.1.0, another text, a plugin identity, a recipient, two secret keys). The recipient is age-keygen -y's, never a comment's.
+# 0.1.0, another text, a plugin identity, a recipient, two secret keys).
+# The recipient is age-keygen -y's, never a comment's.
 recipient_of() {  # FILE
   local f=$1 mode size data line secrets=0 recipient=0 out rc=0 id_type=
   if [ -L "$f" ]; then

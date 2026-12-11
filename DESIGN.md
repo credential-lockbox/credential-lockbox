@@ -61,7 +61,7 @@ The costs accepted: a new dependency on both sides; no independent audit of `age
 
 ### Key types
 
-`age` 1.4.0 (December 2026) made `age-keygen` write a post-quantum key by default (ML-KEM-768 with X25519, the `mlkem768x25519` stanza) and made `age` warn on stderr whenever a classic X25519 key is used; its release notes say a later version will refuse to encrypt to a classic key. So both types are accepted, and nothing else. Each of the four scripts (`consume.py`, `agent-setup.sh`, `handoff.sh`, `handoff.ps1`) holds the same table of constants, and the test suite checks that the four copies are equal:
+`age` 1.4.0 (December 2026) made `age-keygen` write a post-quantum key by default (ML-KEM-768 with X25519, the `mlkem768x25519` stanza) and made `age` warn on stderr whenever a classic X25519 key is used; the page that warning links, [age-encryption.org/pq-warning](https://age-encryption.org/pq-warning), says future versions of `age` and rage will block encrypting with a classic key. So both types are accepted, and nothing else. Each of the four scripts (`consume.py`, `agent-setup.sh`, `handoff.sh`, `handoff.ps1`) holds the same table of constants, and the test suite checks that the four copies are equal:
 
 | Name | Recipient | Identity | Header stanza |
 | --- | --- | --- | --- |
