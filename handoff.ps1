@@ -16,8 +16,8 @@
 # SETUP: save the recipient printed by agent-setup.sh on the agent's machine
 # (one line, age1...) as handoff-<recipient>.age in the same folder as this
 # script (for an agent called muse, the default: handoff-muse.age), and
-# confirm the -Fingerprint output matches the recipient the agent reports
-# for its key. At a rotation, replace that file; this script itself never
+# confirm the fingerprint -Fingerprint prints matches the one the agent
+# reports for its key. At a rotation, replace that file; this script itself never
 # changes.
 #
 # Needs age on PATH (README.md, "Installing age").
@@ -128,6 +128,16 @@ begin {
     return $null
   }
   $RECIPIENT_TYPE = $null
+  # A key's fingerprint, for a person to compare where a whole recipient line
+  # (1959 characters for a post-quantum one) is too long to: the first 16 bytes
+  # of SHA-256 of the recipient line, as 8 groups of 4 hex digits (DESIGN.md,
+  # "Key types"; handoff.sh, agent-setup.sh and the app show the same).
+  function Get-Fingerprint([string]$Text) {
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try { $h = $sha.ComputeHash([Text.Encoding]::ASCII.GetBytes($Text)) } finally { $sha.Dispose() }
+    $hex = -join ($h[0..15] | ForEach-Object { $_.ToString('x2') })
+    return (0..7 | ForEach-Object { $hex.Substring($_ * 4, 4) }) -join ' '
+  }
   # -CheckSetup's note for a classic recipient.
   $CLASSIC_NOTE = 'a classic age key: it works, and an agent with age 1.4.0 or newer makes a post-quantum key when it rotates (ROTATION.md)'
 
@@ -140,7 +150,7 @@ Usage:
   handoff.ps1 [-To NAME]                 paste or type JSON, then Enter and $EndKey
   handoff.ps1 [-To NAME] -File FILE      read JSON from FILE
   ... | handoff.ps1 [-To NAME]           read JSON from the pipeline
-  handoff.ps1 [-To NAME] -Fingerprint    print the agent's recipient and exit
+  handoff.ps1 [-To NAME] -Fingerprint    print the agent's recipient and fingerprint, and exit
   handoff.ps1 [-To NAME] -CheckSetup     check that age works on this machine
   handoff.ps1 -Help                      print this usage and exit
 For a payload in a file, use -File FILE. To pipe one in with Get-Content,
@@ -404,9 +414,9 @@ stdout is ONLY the base64 ciphertext; all prompts go to stderr.
             Stop-Key "no recipient file for '$To': $kf doesn't exist, but $near does. Names are case-sensitive: did you mean -To $($nm)?" $true
           }
           # The case and something else differ (handoff_muse.age for -To Muse).
-          Stop-Key "no recipient file for '$To': $kf doesn't exist, but $near does. If that file is the agent's current recipient, rename it to handoff-$nm.age and run with -To $nm (names are case-sensitive), then compare -Fingerprint with the recipient the agent reports" $true
+          Stop-Key "no recipient file for '$To': $kf doesn't exist, but $near does. If that file is the agent's current recipient, rename it to handoff-$nm.age and run with -To $nm (names are case-sensitive), then compare the fingerprint -Fingerprint prints with the one the agent reports" $true
         }
-        Stop-Key "no recipient file for '$To': $kf doesn't exist, but $near does. If that file is the agent's current recipient, rename it to handoff-$To.age, then compare -Fingerprint with the recipient the agent reports" $true
+        Stop-Key "no recipient file for '$To': $kf doesn't exist, but $near does. If that file is the agent's current recipient, rename it to handoff-$To.age, then compare the fingerprint -Fingerprint prints with the one the agent reports" $true
       }
       # A 0.1.0 install: the RSA public key is beside it, the age recipient isn't.
       if ([IO.File]::Exists((Join-Path $dir "handoff-$To.pem"))) {
@@ -696,6 +706,7 @@ public static class HandoffCheckCleanup {
   if ($Fingerprint) {
     [Console]::Error.WriteLine("key file: $kf")
     Write-Output "recipient: $RECIPIENT"
+    Write-Output "fingerprint: $(Get-Fingerprint $RECIPIENT)"
     Exit-Handoff 0
   }
   # A classic key still works; the move is the agent's, so this only says so.

@@ -13,8 +13,8 @@
 # SETUP: save the recipient printed by agent-setup.sh on the agent's machine
 # (one line, age1...) as handoff-<recipient>.age in the same directory as
 # this script (for an agent called muse, the default: handoff-muse.age), and
-# confirm the --fingerprint output matches the recipient the agent reports
-# for its key. At a rotation, replace that file; this script itself never
+# confirm the fingerprint --fingerprint prints matches the one the agent
+# reports for its key. At a rotation, replace that file; this script itself never
 # changes. The directory is the one in the path this script was run by, not
 # resolved through a symlink: for a symlink ~/bin/handoff.sh, the file goes
 # in ~/bin.
@@ -90,6 +90,24 @@ RECIPIENT_TYPE=
 # --check-setup's note for a classic recipient.
 CLASSIC_NOTE="a classic age key: it works, and an agent with age 1.4.0 or newer makes a post-quantum key when it rotates (ROTATION.md)"
 
+# A key's fingerprint, for a person to compare where a whole recipient line
+# (1959 characters for a post-quantum one) is too long to: the first 16 bytes
+# of SHA-256 of the recipient line, as 8 groups of 4 hex digits (DESIGN.md,
+# "Key types"; the app shows the same). sha256sum, else shasum (macOS); with
+# neither working, a line that can't match the other side's, never a guess.
+fingerprint_of() {  # RECIPIENT
+  local h
+  h=$(printf '%s' "$1" | sha256sum 2>/dev/null) || h=
+  if ! [[ "$h" =~ ^[0-9a-f]{64}[[:space:]] ]]; then
+    h=$(printf '%s' "$1" | shasum -a 256 2>/dev/null) || h=
+  fi
+  if [[ "$h" =~ ^[0-9a-f]{64}[[:space:]] ]]; then
+    echo "${h:0:4} ${h:4:4} ${h:8:4} ${h:12:4} ${h:16:4} ${h:20:4} ${h:24:4} ${h:28:4}"
+  else
+    echo "unavailable (no working sha256sum or shasum here): compare the whole recipient line"
+  fi
+}
+
 # Prints the KEY_TYPES name of TEXT as a recipient or an identity line, or
 # fails if it is neither of a listed type. Its argument only. agent-setup.sh
 # has the same function. run-test.sh checks that the KEY_TYPES tables and the
@@ -143,7 +161,7 @@ usage() {
 Usage:
   handoff.sh [--to NAME]                 paste or type JSON, then Enter and Ctrl-D
   handoff.sh [--to NAME] FILE            read JSON from FILE
-  handoff.sh [--to NAME] --fingerprint   print the agent's recipient and exit
+  handoff.sh [--to NAME] --fingerprint   print the agent's recipient and fingerprint, and exit
   handoff.sh [--to NAME] --check-setup   check that age and jq work on this machine
   handoff.sh --help                      print this usage and exit
 NAME (default muse; up to 64 letters, digits, _ and -, not starting with -)
@@ -478,7 +496,7 @@ check_recipient_owner() {
   local perms uid gid rest me line name members own os acl others
   os=$(uname -s 2>/dev/null) || os=
   case "$os" in MINGW*|MSYS*|CYGWIN*) return 0 ;; esac
-  own="keep handoff.sh in a folder only you can write, remove any old handoff-$to.age (rm: saving over it keeps its owner), save the agent's recipient there again, then compare --fingerprint with the recipient the agent reports"
+  own="keep handoff.sh in a folder only you can write, remove any old handoff-$to.age (rm: saving over it keeps its owner), save the agent's recipient there again, then compare the fingerprint --fingerprint prints with the one the agent reports"
   # shellcheck disable=SC2012  # only the fields before the name are read
   rest=$(LC_ALL=C ls -ldn -- "$keyfile" 2>/dev/null | LC_ALL=C awk 'NR == 1 { print $1 " " $3 " " $4 }') || rest=
   perms=${rest%% *}; gid=${rest##* }; uid=${rest#* }; uid=${uid%% *}
@@ -492,7 +510,7 @@ check_recipient_owner() {
     acl=$(LC_ALL=C /bin/ls -lde -- "$keyfile" 2>/dev/null | LC_ALL=C awk 'NR > 1 && / allow (.*,)?(write|append|writesecurity|chown)(,|$)/ { n++ } END { print n + 0 }') || acl=
     [ -n "$acl" ] || no_key "cannot read the access control list of $(qp "$keyfile"): check that /bin/ls works here"
     [ "$acl" = 0 ] \
-      || no_key "$(qp "$keyfile") has an access control list that lets an account change it: remove the list (in its folder, run chmod -N handoff-$to.age), then compare --fingerprint with the recipient the agent reports, in case the file was changed"
+      || no_key "$(qp "$keyfile") has an access control list that lets an account change it: remove the list (in its folder, run chmod -N handoff-$to.age), then compare the fingerprint --fingerprint prints with the one the agent reports, in case the file was changed"
   fi
   case "$perms" in
     ?????w??[!w]*) ;;        # the group can write it: whose group, below
@@ -509,7 +527,7 @@ check_recipient_owner() {
   fi
   [ "$uid" = "$me" ] \
     || no_key "$(qp "$keyfile") can be changed by other accounts on this computer ($perms): $own"
-  no_key "$(qp "$keyfile") can be changed by other accounts on this computer ($perms): remove their access (in its folder, run chmod go-w handoff-$to.age), then compare --fingerprint with the recipient the agent reports, in case the file was changed. If chmod makes no difference (a Windows drive in WSL: use your Linux home folder instead), $own"
+  no_key "$(qp "$keyfile") can be changed by other accounts on this computer ($perms): remove their access (in its folder, run chmod go-w handoff-$to.age), then compare the fingerprint --fingerprint prints with the one the agent reports, in case the file was changed. If chmod makes no difference (a Windows drive in WSL: use your Linux home folder instead), $own"
 }
 # The recipient file: found, read, and its shape checked. Sets RECIPIENT;
 # a refusal is no_key (exit 1). --check-setup runs it in a subshell when
@@ -558,9 +576,9 @@ load_recipient() {
       [ "$near" != "handoff-$nm.age" ] \
         || no_key "no recipient file for '$to': $(qp "$keyfile") doesn't exist, but $(qp "$near") does. Names are case-sensitive: did you mean --to $nm?"
       # The case and something else differ (handoff_muse.age for --to Muse).
-      no_key "no recipient file for '$to': $(qp "$keyfile") doesn't exist, but $(qp "$near") does. If that file is the agent's current recipient, rename it to handoff-$nm.age and run with --to $nm (names are case-sensitive), then compare --fingerprint with the recipient the agent reports"
+      no_key "no recipient file for '$to': $(qp "$keyfile") doesn't exist, but $(qp "$near") does. If that file is the agent's current recipient, rename it to handoff-$nm.age and run with --to $nm (names are case-sensitive), then compare the fingerprint --fingerprint prints with the one the agent reports"
     fi
-    [ -z "$near" ] || no_key "no recipient file for '$to': $(qp "$keyfile") doesn't exist, but $(qp "$near") does. If that file is the agent's current recipient, rename it to handoff-$to.age, then compare --fingerprint with the recipient the agent reports"
+    [ -z "$near" ] || no_key "no recipient file for '$to': $(qp "$keyfile") doesn't exist, but $(qp "$near") does. If that file is the agent's current recipient, rename it to handoff-$to.age, then compare the fingerprint --fingerprint prints with the one the agent reports"
     # A 0.1.0 install: the RSA public key is beside it, the age recipient isn't.
     if [ -f "${dir%/}/handoff-$to.pem" ]; then
       no_key "found handoff-$to.pem but no $(qp "$keyfile"). Version 0.2.0 uses age, not RSA keys: ask your agent for its recipient (agent-setup.sh --fingerprint prints it) and save it as handoff-$to.age beside handoff.sh"
@@ -620,6 +638,7 @@ fi
 if [ "$mode" = fingerprint ]; then
   echo "key file: $(qp "$keyfile")" >&2
   echo "recipient: $RECIPIENT"
+  echo "fingerprint: $(fingerprint_of "$RECIPIENT")"
   exit 0
 fi
 # A classic key still works; the move is the agent's, so this only says so.

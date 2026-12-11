@@ -7,14 +7,16 @@
 # post-quantum from age 1.4.0, classic X25519 before; DESIGN.md, Key types):
 #   identity:  ~/.config/handoff/handoff-identity.txt  (mode 0600, NEVER shared)
 #   recipient: printed at the end, for the user to save as handoff-<name>.age beside handoff.sh
-# The recipient is the identity's public key, one line (age1…). The human
-# compares the whole line with the one handoff.sh shows before trusting any
-# blob. The consume-side key path to configure is printed too.
+# The recipient is the identity's public key, one line (age1…), printed
+# with its fingerprint. The human compares the fingerprint with the one
+# handoff.sh --fingerprint shows before trusting any blob. The consume-side
+# key path to configure is printed too.
 #
 # Usage:
 #   agent-setup.sh                      make a new identity
 #   agent-setup.sh --fingerprint [KEY]  print an existing identity's recipient
-#                                       (the key file it read goes to stderr)
+#                                       and fingerprint (the key file it read
+#                                       goes to stderr)
 #   agent-setup.sh --public-key         print the wrappers' identity's recipient
 #                                       again (to give the user), and where
 #                                       they save it: HANDOFF_PRIVKEY's key, or
@@ -109,6 +111,24 @@ KEY_TYPES='classic age1 62 AGE-SECRET-KEY-1 74 X25519
 post-quantum age1pq1 1959 AGE-SECRET-KEY-PQ-1 77 mlkem768x25519'
 BECH32_LOWER=qpzry9x8gf2tvdw0s3jn54khce6mua7l
 BECH32_UPPER=QPZRY9X8GF2TVDW0S3JN54KHCE6MUA7L
+
+# A key's fingerprint, for a person to compare where a whole recipient line
+# (1959 characters for a post-quantum one) is too long to: the first 16 bytes
+# of SHA-256 of the recipient line, as 8 groups of 4 hex digits (DESIGN.md,
+# "Key types"; the app shows the same). sha256sum, else shasum (macOS); with
+# neither working, a line that can't match the other side's, never a guess.
+fingerprint_of() {  # RECIPIENT
+  local h
+  h=$(printf '%s' "$1" | sha256sum 2>/dev/null) || h=
+  if ! [[ "$h" =~ ^[0-9a-f]{64}[[:space:]] ]]; then
+    h=$(printf '%s' "$1" | shasum -a 256 2>/dev/null) || h=
+  fi
+  if [[ "$h" =~ ^[0-9a-f]{64}[[:space:]] ]]; then
+    echo "${h:0:4} ${h:4:4} ${h:8:4} ${h:12:4} ${h:16:4} ${h:20:4} ${h:24:4} ${h:28:4}"
+  else
+    echo "unavailable (no working sha256sum or shasum here): compare the whole recipient line"
+  fi
+}
 
 # Prints the KEY_TYPES name of TEXT as a recipient or an identity line, or
 # fails if it is neither of a listed type. Its argument only: a secret line
@@ -691,7 +711,7 @@ cleanup() {
 
 usage() {
   echo "usage: agent-setup.sh                      make a new identity (once, at setup)" >&2
-  echo "       agent-setup.sh --fingerprint [KEY]  print an existing identity's recipient" >&2
+  echo "       agent-setup.sh --fingerprint [KEY]  print an existing identity's recipient and fingerprint" >&2
   echo "       agent-setup.sh --public-key         print the wrappers' identity's recipient (HANDOFF_PRIVKEY, or the default) and where to save it" >&2
   echo "       agent-setup.sh --rotate [KEY]       start a rotation: a new identity at KEY, the old one kept as KEY.previous;" >&2
   echo "                                           during one, shows the new recipient again (exit 0)" >&2
@@ -1117,6 +1137,7 @@ case "$mode" in
     key_recipient "$key"
     echo "key file: $(qp "$key")" >&2
     echo "recipient: $rcpt"
+    echo "fingerprint: $(fingerprint_of "$rcpt")"
     exit 0
     ;;
   --rotate)
@@ -1167,6 +1188,7 @@ case "$mode" in
         echo "agent-setup.sh: a rotation is under way ($(qp "$prev") is the old key), and the new key is in place: nothing rotated." >&2
         echo "If the user hasn't saved this recipient as their handoff-<name>.age and confirmed it, continue at ROTATION.md step 3; else step 4 (with staging held in your notes, step 1 says where)." >&2
         echo "current (new) recipient: $rcpt"
+        echo "current (new) fingerprint: $(fingerprint_of "$rcpt")"
         echo
         rotate_save_text "$rcpt"
         exit 0
@@ -1199,12 +1221,13 @@ case "$mode" in
     echo "new key written to $(qp "$key") (mode 600); the old key is now $(qp "$prev")"
     echo
     echo "new recipient: $new_rcpt"
+    echo "new fingerprint: $(fingerprint_of "$new_rcpt")"
     if [ "$key_given" = 1 ]; then
       echo
       rotate_save_text "$new_rcpt"
       exit 0
     fi
-    echo "report this recipient to the human; they compare it with handoff.sh's output"
+    echo "report this recipient and its fingerprint to the human; they compare the fingerprint with handoff.sh --fingerprint's"
     echo
     echo "the user replaces their old recipient file with this one:"
     show_recipient "$new_rcpt"
@@ -1322,6 +1345,7 @@ case "$mode" in
     key_recipient "$key"
     echo "key file: $(qp "$key")" >&2
     echo "recipient: $rcpt"
+    echo "fingerprint: $(fingerprint_of "$rcpt")"
     echo
     show_recipient "$rcpt"
     exit 0
@@ -1451,7 +1475,8 @@ rm -rf -- "$newd"; newd=""; new=""
 echo "identity written to $(shown "$PRIV") (mode 600) — never copy it off this machine"
 echo
 echo "recipient: $RCPT"
-echo "report this recipient to the human; they compare it with handoff.sh's output"
+echo "fingerprint: $(fingerprint_of "$RCPT")"
+echo "report this recipient and its fingerprint to the human; they compare the fingerprint with handoff.sh --fingerprint's"
 echo
 show_recipient "$RCPT"
 echo
