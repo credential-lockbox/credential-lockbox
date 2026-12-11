@@ -20,6 +20,7 @@
 # Usage: PATH="$AGE_DIR:$PATH" AGE_DIR=<dir with age, age-keygen, age-plugin-batchpass> \
 #        RAGE_DIR=<dir with rage> bash make-vectors.sh [--regenerate]
 #        PATH="$AGE_DIR:$PATH" AGE_DIR=<dir> bash make-vectors.sh --only unknown
+#        AGE_DIR=<dir> bash make-vectors.sh --only pq
 #
 # A full run makes a NEW identity and replaces test-dummy-identity.txt, which
 # orphans every committed blob (all of them are for the old identity). So it
@@ -27,6 +28,10 @@
 # --regenerate (it is only for a first run or a deliberate replacement).
 # `--only unknown` makes just blob-unknown.txt for the existing
 # identity and touches nothing else; it needs no rage, ssh-keygen or batchpass.
+# `--only pq` makes the post-quantum identity, its recipient and its
+# known-answer blob (test-dummy-identity-pq.txt, handoff-test-pq.age,
+# blob-age-pq.txt), refusing to replace them, and touches nothing else. The
+# same three are the shared test vectors DESIGN.md, Key types names.
 #
 # The identity is a published throwaway: it protects nothing. Every other key
 # made here (second recipient, ssh, pq) lives in a scratch directory that is
@@ -38,9 +43,8 @@ mode=
 case "${1-}" in
   "") mode=all ;;
   --regenerate) mode=regenerate ;;
-  --only) [ "${2-}" = unknown ] || { echo "usage: make-vectors.sh [--regenerate | --only unknown]" >&2; exit 2; }
-          mode=unknown ;;
-  *) echo "usage: make-vectors.sh [--regenerate | --only unknown]" >&2; exit 2 ;;
+  --only) case "${2-}" in unknown|pq) mode=$2 ;; *) echo "usage: make-vectors.sh [--regenerate | --only unknown|pq]" >&2; exit 2 ;; esac ;;
+  *) echo "usage: make-vectors.sh [--regenerate | --only unknown|pq]" >&2; exit 2 ;;
 esac
 : "${AGE_DIR:?set AGE_DIR to the directory holding age and age-keygen 1.3.2}"
 AGE=$AGE_DIR/age
@@ -54,6 +58,18 @@ if [ "$mode" = unknown ]; then
   # encrypted to the existing recipient, binary format, base64 on one line.
   "$AGE" -r "$(cat handoff-test.age)" < unknown.json | base64 -w0 > blob-unknown.txt; echo >> blob-unknown.txt
   sha256sum blob-unknown.txt
+  exit 0
+fi
+# The published post-quantum identity, its recipient, and expected.json
+# encrypted to it (binary format, base64 on one line).
+if [ "$mode" = pq ]; then
+  for f in test-dummy-identity-pq.txt handoff-test-pq.age blob-age-pq.txt; do
+    [ ! -e "$f" ] || { echo "$f exists: --only pq makes the post-quantum vectors once; remove all three to replace them" >&2; exit 1; }
+  done
+  "$AGE_KEYGEN" -pq -o test-dummy-identity-pq.txt 2>/dev/null
+  "$AGE_KEYGEN" -y test-dummy-identity-pq.txt > handoff-test-pq.age
+  "$AGE" -r "$(cat handoff-test-pq.age)" < expected.json | base64 -w0 > blob-age-pq.txt; echo >> blob-age-pq.txt
+  sha256sum test-dummy-identity-pq.txt handoff-test-pq.age blob-age-pq.txt
   exit 0
 fi
 if [ "$mode" = all ] && [ -e test-dummy-identity.txt ]; then
@@ -154,3 +170,9 @@ echo "done"
 # without regenerating the rest: make-vectors.sh --only unknown, the same as
 #   age -r "$(cat handoff-test.age)" < unknown.json | base64 -w0   (plus a newline)
 # dde6a35b6f3c20500a8f3c30106c0c593350acb4edd6032a0d04961514196bb6  blob-unknown.txt
+#
+# Added 2026-12-10 (age 1.3.2 as above), the post-quantum vectors, without
+# regenerating the rest: make-vectors.sh --only pq
+# 098740112d0d0f66d006e21c5d478c330f43bfffa8086fe6145a5e0320de3922  test-dummy-identity-pq.txt
+# 6354d94a95582305ee787ea573da05783c429104501785ba4b1d38aa4d34bd5d  handoff-test-pq.age
+# a851a1986ee8b416fc197a81bec09ca5fcabb986184dfd9e8a8bb6303ab7a581  blob-age-pq.txt

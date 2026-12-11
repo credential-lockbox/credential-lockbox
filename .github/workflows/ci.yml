@@ -530,16 +530,19 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-  # Older age releases, built from source (go install, checked against
+  # Other age releases, built from source (go install, checked against
   # sum.golang.org), against the agent side. Required for merging through
-  # ci-ok, like every job here.
+  # ci-ok, like every job here. v1.0.0 and v1.1.1 predate post-quantum keys
+  # (age 1.3.0): there the post-quantum checks expect the scripts' refusal
+  # that names the version needed. v1.4.0 is the first whose age-keygen makes
+  # a post-quantum key by default and whose age warns on a classic one.
   linux-age-versions:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
-        age: [v1.0.0, v1.1.1]
+        age: [v1.0.0, v1.1.1, v1.4.0]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -680,7 +683,7 @@ jobs:
       - name: Install age and jq
         # Unpinned on purpose, like apt's age in the Linux jobs: these test the
         # age and jq a user installs today (the next step prints their
-        # versions), and linux-age-versions pins the older age releases.
+        # versions), and linux-age-versions pins other age releases.
         run: |
           brew install age jq
       - name: Tool versions
@@ -888,6 +891,17 @@ jobs:
           sudo apt-get install -y -qq age
           age --version
           python3 --version
+      - name: Install the age release binary for the post-quantum blob (SHA-256 pinned)
+        # The distribution's age may predate post-quantum keys (age 1.3.0):
+        # check-interop.py opens the expected-pq blob with this one.
+        run: |
+          mkdir -p "$RUNNER_TEMP/age-release"
+          cd "$RUNNER_TEMP/age-release"
+          curl -fsSLO "https://github.com/FiloSottile/age/releases/download/$AGE_VERSION/age-$AGE_VERSION-linux-amd64.tar.gz"
+          echo "$AGE_LINUX_SHA256  age-$AGE_VERSION-linux-amd64.tar.gz" | sha256sum -c -
+          tar -xzf "age-$AGE_VERSION-linux-amd64.tar.gz"
+          "$PWD/age/age" --version
+          echo "HANDOFF_INTEROP_PQ_AGE=$PWD/age/age" >> "$GITHUB_ENV"
       - name: consume.py opens the Windows blobs
         run: |
           find "$RUNNER_TEMP/windows-interop" -type f | sort | head -80

@@ -88,6 +88,11 @@ command -v "$AGE_KEYGEN" >/dev/null 2>&1 || { echo "FAIL: age-keygen not found (
 command -v jq >/dev/null 2>&1 || { echo "FAIL: jq not found; install jq 1.6 or newer" >&2; exit 1; }
 age_version=$("$AGE" --version 2>&1 | head -n 1)
 echo "age: $age_version ($AGE)"
+# Post-quantum keys need age 1.3.0 or newer; CI also runs 1.0.0 and 1.1.1.
+# Where this age can't encrypt to one, the post-quantum checks expect the
+# scripts' refusal that says so instead of a round trip (never a skip).
+if printf x | "$AGE" -r "$(cat handoff-test-pq.age)" >/dev/null 2>&1; then AGE_PQ=1; else AGE_PQ=0; fi
+echo "age post-quantum keys: $([ "$AGE_PQ" = 1 ] && echo yes || echo "no (the post-quantum checks expect a refusal)")"
 echo "jq: $(jq --version 2>&1)"
 
 # HANDOFF_TEST_ONLY="3b 5a" runs only those sections (ids as in the
@@ -242,6 +247,25 @@ printf "svc: matches label 'example'\napp_id: 6 bytes\ninstallation_id: 7 bytes\
 diff "$S/out" "$S/expected-app.txt" || fail "--check output for private_key, app_id and installation_id differs"
 [ ! -s "$S/err" ] || fail "--check wrote to stderr for the app payload"
 no_dummy_in "$S/out"
+# The post-quantum known answer: blob-age-pq.txt (expected.json to
+# handoff-test-pq.age) opens with test-dummy-identity-pq.txt to the same
+# output, and the identity's recipient is handoff-test-pq.age. With an age
+# before 1.3.0, both refuse and name the version it needs.
+cp test-dummy-identity-pq.txt "$S/id-pq-ka.txt"; chmod 600 "$S/id-pq-ka.txt"
+if [ "$AGE_PQ" = 1 ]; then
+  HANDOFF_PRIVKEY="$S/id-pq-ka.txt" consume --label example --check --blob-file blob-age-pq.txt >"$S/out" 2>"$S/err" \
+    || { cat "$S/err" >&2; fail "the post-quantum blob was refused"; }
+  diff "$S/out" expected-check.txt || fail "--check output differs for the post-quantum blob"
+  [ ! -s "$S/err" ] || fail "--check wrote to stderr for the post-quantum blob"
+  [ "$(bash ../agent-setup.sh --fingerprint "$S/id-pq-ka.txt" 2>/dev/null)" = "recipient: $(cat handoff-test-pq.age)" ] \
+    || fail "--fingerprint of the post-quantum identity isn't handoff-test-pq.age"
+  echo "ok (the post-quantum known answer)"
+else
+  expect_refusal "a post-quantum identity, age before 1.3.0" 1 "it is a post-quantum key, and post-quantum keys need age 1.3.0 or newer" \
+    env HANDOFF_PRIVKEY="$S/id-pq-ka.txt" python3 ../consume.py --label example --check --blob-file blob-age-pq.txt
+  expect_refusal "--fingerprint of a post-quantum identity, age before 1.3.0" 1 "it is a post-quantum key, and post-quantum keys need age 1.3.0 or newer" \
+    bash ../agent-setup.sh --fingerprint "$S/id-pq-ka.txt"
+fi
 echo "ok"
 fi
 
@@ -434,10 +458,11 @@ max_payload=$(sed -n 's/^MAX_PAYLOAD=\([0-9]*\).*/\1/p' ../handoff.sh)
 max_blob=$(sed -n 's/^MAX_BLOB_FILE = \([0-9]*\).*/\1/p' ../consume.py)
 [ -n "$max_payload" ] && [ -n "$max_blob" ] || fail "test setup: MAX_PAYLOAD or MAX_BLOB_FILE not found"
 # The formula in handoff.sh's comment: blob bytes <= MAX_BLOB_FILE / 4 * 3,
-# less 168 (header) and 32 (payload overhead) and a 256-byte grease margin.
+# less 1627 (a post-quantum header, the larger of the two types) and 32
+# (payload overhead) and a 256-byte grease margin.
 # shellcheck disable=SC2017  # integer arithmetic exactly as consume.py computes it
-[ "$max_payload" = "$(( max_blob / 4 * 3 - 168 - 32 - 256 ))" ] \
-  || fail "MAX_PAYLOAD ($max_payload) is not MAX_BLOB_FILE ($max_blob) / 4 * 3 - 168 - 32 - 256"
+[ "$max_payload" = "$(( max_blob / 4 * 3 - 1627 - 32 - 256 ))" ] \
+  || fail "MAX_PAYLOAD ($max_payload) is not MAX_BLOB_FILE ($max_blob) / 4 * 3 - 1627 - 32 - 256"
 # handoff.sh's KNOWN_FIELDS, the fields it requires one of, is consume.py's
 # DEFAULT_ENV_MAP's keys in order (run-test.ps1 checks handoff.ps1's against it).
 known_sh=$(sed -n "s/^KNOWN_FIELDS='\(.*\)'\$/\1/p" ../handoff.sh)
@@ -445,6 +470,34 @@ known_py=$(python3 -B -c 'import sys; sys.path.insert(0, ".."); import consume; 
 [ -n "$known_sh" ] || fail "test setup: KNOWN_FIELDS not found in handoff.sh"
 [ "$known_sh" = "$known_py" ] || fail "handoff.sh's KNOWN_FIELDS ($known_sh) is not consume.py's DEFAULT_ENV_MAP ($known_py)"
 echo "ok (handoff.sh's KNOWN_FIELDS is consume.py's DEFAULT_ENV_MAP)"
+# The key-type table (DESIGN.md): one copy in each script, all four equal,
+# with the bech32 alphabet beside it.
+python3 -I - ../consume.py ../agent-setup.sh ../handoff.sh ../handoff.ps1 <<'PY' || fail "the KEY_TYPES tables differ between the scripts"
+import ast, re, sys
+py_src = open(sys.argv[1], encoding="utf-8").read()
+want = None
+for node in ast.parse(py_src).body:
+    if isinstance(node, ast.Assign) and getattr(node.targets[0], "id", "") == "KEY_TYPES":
+        want = [tuple(str(x) for x in row) for row in ast.literal_eval(node.value)]
+assert want, "consume.py has no KEY_TYPES"
+assert 'BECH32 = "qpzry9x8gf2tvdw0s3jn54khce6mua7l"' in py_src, "consume.py's BECH32"
+for sh in sys.argv[2:4]:
+    src = open(sh, encoding="utf-8").read()
+    m = re.findall(r"(?ms)^KEY_TYPES='(.*?)'$", src)
+    assert len(m) == 1, f"{sh}: {len(m)} KEY_TYPES tables"
+    got = [tuple(line.split()) for line in m[0].split("\n")]
+    assert got == want, f"{sh}: {got} != {want}"
+    assert "\nBECH32_LOWER=qpzry9x8gf2tvdw0s3jn54khce6mua7l\n" in src, f"{sh}: BECH32_LOWER"
+    assert "\nBECH32_UPPER=QPZRY9X8GF2TVDW0S3JN54KHCE6MUA7L\n" in src, f"{sh}: BECH32_UPPER"
+ps = open(sys.argv[4], encoding="utf-8").read()
+m = re.findall(r"(?ms)^[ ]*\$KEY_TYPES = @\((.*?)^[ ]*\)$", ps)
+assert len(m) == 1, f"handoff.ps1: {len(m)} KEY_TYPES tables"
+got = [tuple(re.findall(r"'([^']*)'|(\d+)", row) and [a or b for a, b in re.findall(r"'([^']*)'|(\d+)", row)])
+       for row in re.findall(r"@\(([^)]*)\)", m[0])]
+assert got == want, f"handoff.ps1: {got} != {want}"
+assert "$BECH32 = 'qpzry9x8gf2tvdw0s3jn54khce6mua7l'" in ps, "handoff.ps1: BECH32"
+PY
+echo "ok (KEY_TYPES is the same table in all four scripts)"
 # JSON of exactly $1 bytes, a svc and one private_key value.
 pad() {
   python3 -c 'import json, sys; n = int(sys.argv[1]); head = json.dumps({"svc": "example", "private_key": ""}, separators=(",", ":")); sys.stdout.write(head[:-2] + "y" * (n - len(head)) + head[-2:])' "$1"
@@ -452,6 +505,10 @@ pad() {
 big=$(pad "$max_payload")
 [ "${#big}" = "$max_payload" ] || fail "test setup: the maximum payload is ${#big} bytes, not $max_payload"
 bash "$S/hd/handoff.sh" <<<"$big" >"$S/blob-max" 2>"$S/err" || { cat "$S/err" >&2; fail "handoff.sh refused a $max_payload-byte payload"; }
+# A classic recipient works, with one note that the agent can move to a
+# post-quantum key.
+[ "$(grep -c "is a classic age key. An agent with age 1.4.0 or newer makes a post-quantum key when it rotates: see ROTATION.md" "$S/err")" = 1 ] \
+  || { cat "$S/err" >&2; fail "handoff.sh's note for a classic recipient is missing or repeated"; }
 # What Go age makes for that payload is 168 + 32 bytes over it, which leaves
 # the margin to MAX_BLOB_FILE's decoded size for rage's grease stanza.
 blob_chars=$(( $(wc -c < "$S/blob-max") - 1 ))
@@ -467,14 +524,46 @@ print(len(os.environ["SERVICE_PRIVATE_KEY"]))
 # Its bytes too, not only the field's length (issue #47).
 base64 -d <"$S/blob-max" | "$AGE" -d -i "$TMPKEY" | cmp -s - <(printf '%s' "$big") \
   || fail "the maximum payload's blob doesn't hold its bytes"
-# The same blob saved wrapped at 76 columns (as base64 tools wrap): the line
-# breaks don't count toward the cap, from a file as from --blob.
-fold -w 76 "$S/blob-max" >"$S/blob-max-wrapped"
+# The same payload to the post-quantum recipient (handoff-test-pq.age): its
+# header is 1627 bytes, the one MAX_PAYLOAD is sized for, and the blob still
+# fits consume.py's cap and opens with the post-quantum identity.
+install_handoff handoff-test-pq.age "$S/hdpq/handoff.sh"
+cp test-dummy-identity-pq.txt "$S/dummy-identity-pq.txt"; chmod 600 "$S/dummy-identity-pq.txt"
+if [ "$AGE_PQ" = 1 ]; then
+bash "$S/hdpq/handoff.sh" <<<"$big" >"$S/blob-max-pq" 2>"$S/err" || { cat "$S/err" >&2; fail "handoff.sh refused a $max_payload-byte payload to a post-quantum recipient"; }
+! grep -q "classic age key" "$S/err" || fail "handoff.sh gave a post-quantum recipient the classic-key note"
+blob_chars=$(( $(wc -c < "$S/blob-max-pq") - 1 ))
+[ "$blob_chars" -le "$max_blob" ] || fail "the post-quantum blob for a maximum payload is $blob_chars characters, over $max_blob"
+# shellcheck disable=SC2017  # integer arithmetic exactly as consume.py computes it
+[ "$blob_chars" = "$(( (max_payload + 1627 + 32 + 2) / 3 * 4 ))" ] \
+  || fail "the post-quantum blob for a maximum payload is not payload + 1627 + 32 bytes (the comment's arithmetic is out of date)"
+out=$(HANDOFF_PRIVKEY="$S/dummy-identity-pq.txt" HANDOFF_BLOB="$(cat "$S/blob-max-pq")" consume --label example -- python3 -c '
+import os
+print(len(os.environ["SERVICE_PRIVATE_KEY"]))
+')
+[ "$out" = "$(( max_payload - 34 ))" ] || fail "the maximum payload did not round-trip with the post-quantum key ($out)"
+echo "ok (a maximum payload fits for both key types)"
+wrap_src="$S/blob-max-pq" wrap_key="$S/dummy-identity-pq.txt"
+else
+  # An age before 1.3.0: handoff.sh refuses the post-quantum recipient and
+  # names the version it needs.
+  expect_refusal "a post-quantum recipient, age before 1.3.0" 1 "post-quantum keys need age 1.3.0 or newer" \
+    bash "$S/hdpq/handoff.sh" <<<"$big"
+  # The wrapped-blob check below then uses a classic blob near the cap,
+  # made by age directly (handoff.sh's own maximum is shorter).
+  python3 -c 'print("{\"svc\":\"example\",\"password\":\"" + "x" * 48370 + "\"}", end="")' \
+    | "$AGE" -r "$(cat handoff-test.age)" | base64 | tr -d '\n' >"$S/blob-near-cap"; echo >>"$S/blob-near-cap"
+  wrap_src="$S/blob-near-cap" wrap_key="$TMPKEY"
+fi
+# A blob near the cap saved wrapped at 76 columns (as base64 tools wrap): the
+# line breaks don't count toward the cap, from a file as from --blob.
+fold -w 76 "$wrap_src" >"$S/blob-max-wrapped"
+[ "$(tr -d '\n' < "$S/blob-max-wrapped" | wc -c)" -le "$max_blob" ] || fail "test setup: the wrapped blob is over $max_blob characters without its line breaks"
 [ "$(wc -c < "$S/blob-max-wrapped")" -gt "$max_blob" ] || fail "test setup: the wrapped maximum blob is not over $max_blob characters raw"
-consume --label example --check --blob-file "$S/blob-max-wrapped" >"$S/out" 2>"$S/err" \
+HANDOFF_PRIVKEY="$wrap_key" consume --label example --check --blob-file "$S/blob-max-wrapped" >"$S/out" 2>"$S/err" \
   || { cat "$S/err" >&2; fail "a maximum blob wrapped at 76 columns was refused from a file"; }
 grep -qxF "svc: matches label 'example'" "$S/out" || fail "a wrapped maximum blob from a file did not pass --check"
-consume --label example --check --blob "$(cat "$S/blob-max-wrapped")" >"$S/out" 2>"$S/err" \
+HANDOFF_PRIVKEY="$wrap_key" consume --label example --check --blob "$(cat "$S/blob-max-wrapped")" >"$S/out" 2>"$S/err" \
   || { cat "$S/err" >&2; fail "a maximum blob wrapped at 76 columns was refused from --blob"; }
 # A file over the raw bound (twice the cap, line breaks included) is refused
 # as it is read, with that bound named.
@@ -551,8 +640,8 @@ got=$(bash ../agent-setup.sh --fingerprint "$S/id-lying.txt" 2>/dev/null)
 # The caller's xtrace (bash -x, SHELLOPTS=xtrace) never prints an identity's
 # secret key, on any path that reads one: --fingerprint, --public-key,
 # --check-setup, a first setup, --rotate and --retire.
-secret_in() {  # FILE...: a secret-key line of any identity
-  grep -qE 'AGE-SECRET-KEY-1[QPZRY9X8GF2TVDW0S3JN54KHCE6MUA7L]{58}' "$@"
+secret_in() {  # FILE...: a secret-key line of any identity, classic or post-quantum
+  grep -qE 'AGE-SECRET-KEY-(PQ-)?1[QPZRY9X8GF2TVDW0S3JN54KHCE6MUA7L]{58}' "$@"
 }
 for m in --fingerprint --public-key; do
   HANDOFF_PRIVKEY="$TMPKEY" bash -x ../agent-setup.sh "$m" >"$S/out" 2>"$S/err" || { cat "$S/err" >&2; fail "agent-setup.sh $m failed under bash -x"; }
@@ -689,17 +778,32 @@ ID="$S/agent/handoff-identity.txt"
 [ "$(stat_of %a "$S/agent")" = 700 ] || fail "new key directory is not mode 700"
 ! compgen -G "$S/agent/.handoff-*" >/dev/null || fail "first setup left a temporary file or directory"
 ! compgen -G "$S/agent/.handoff-*" >/dev/null || fail "first setup left a temporary file or directory"
-[ "$(grep -c '^AGE-SECRET-KEY-1' "$ID")" = 1 ] || fail "the new identity file doesn't hold exactly one secret key"
+[ "$(grep -cE '^AGE-SECRET-KEY-(PQ-)?1' "$ID")" = 1 ] || fail "the new identity file doesn't hold exactly one secret key"
 printed=$(sed -n 's/^recipient: //p' "$S/setup-out")
-[[ "$printed" =~ ^age1[qpzry9x8gf2tvdw0s3jn54khce6mua7l]{58}$ ]] \
-  || fail "setup printed no single recipient line: $(cat "$S/setup-out")"
+# Whichever type this age-keygen makes: classic (62 characters) before age
+# 1.4.0, post-quantum (age1pq1..., 1959) from it.
+if [[ "$printed" =~ ^age1[qpzry9x8gf2tvdw0s3jn54khce6mua7l]{58}$ ]]; then
+  new_type=classic
+elif [ "${#printed}" -eq 1959 ] && [[ "$printed" =~ ^age1pq1[qpzry9x8gf2tvdw0s3jn54khce6mua7l]+$ ]]; then
+  new_type=post-quantum
+else
+  fail "setup printed no single recipient line: $(cat "$S/setup-out")"
+fi
+# The classic-key note is beside a classic recipient, and only there.
+if [ "$new_type" = classic ]; then
+  grep -qF "(Note: this is a classic age key: age 1.4.0 and newer make post-quantum keys instead." "$S/setup-out" \
+    || fail "setup gave a classic key no note"
+else
+  ! grep -q "classic age key" "$S/setup-out" || fail "setup gave a post-quantum key the classic-key note"
+fi
+echo "ok (a first setup made a $new_type key)"
 [ "$printed" = "$("$AGE_KEYGEN" -y "$ID")" ] || fail "the printed recipient isn't the identity's"
 printf '%s\n' "$printed" >"$S/agent-rcpt.age"   # what prep_agent leaves for the sections after this
 grep -qxF "$printed" "$S/setup-out" || fail "setup printed no bare recipient line to save"
 grep -qxF "save it as handoff-<name>.age beside handoff.sh" "$S/setup-out" || fail "setup didn't say where the recipient is saved"
 grep -qF "this key lives at: $ID" "$S/setup-out" || fail "setup didn't name the identity's path"
 # Nothing of the secret in anything printed.
-secret=$(grep '^AGE-SECRET-KEY-1' "$ID")
+secret=$(grep -E '^AGE-SECRET-KEY-(PQ-)?1' "$ID")
 ! grep -qF "$secret" "$S/setup-out" "$S/setup-err" || fail "setup printed the identity's secret"
 ! grep -q 'AGE-SECRET-KEY' "$S/setup-out" "$S/setup-err" || fail "setup printed a secret-key line"
 from_key=$(HANDOFF_PRIVKEY="$ID" bash ../agent-setup.sh --fingerprint 2>/dev/null)
@@ -808,8 +912,8 @@ expect_refusal "an identity with two secret keys" 1 "holds 2 secret keys" \
 { cat "$TMPKEY"; echo "AGE-PLUGIN-FOO-1QQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQ"; } >"$S/id-plugin.txt"
 expect_refusal "a plugin identity line" 1 "plugin identity" \
   bash ../agent-setup.sh --fingerprint "$S/id-plugin.txt"
-{ cat "$TMPKEY"; echo "AGE-SECRET-KEY-PQ-1QQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQ"; } >"$S/id-pq.txt"
-expect_refusal "a post-quantum identity line" 1 "post-quantum identity" \
+{ cat "$TMPKEY"; grep '^AGE-SECRET-KEY-PQ-1' test-dummy-identity-pq.txt; } >"$S/id-pq.txt"; chmod 600 "$S/id-pq.txt"
+expect_refusal "a classic and a post-quantum identity line together" 1 "holds 2 secret keys" \
   bash ../agent-setup.sh --fingerprint "$S/id-pq.txt"
 cp handoff-test.age "$S/id-recipient.txt"; chmod 600 "$S/id-recipient.txt"
 expect_refusal "a recipient saved at the identity path" 1 "is not an age identity file; that is a recipient (public), not an identity" \
@@ -1643,9 +1747,10 @@ echo "== 5a. age header and identity refusals =="
 # header's edges, `age`'s own failures, the identity file's checks, and the
 # environment `age` gets.
 M="age blob of a kind this helper doesn't open"
-for v in scrypt:"$M" plugin-stanza:"$M" pq-stanza:"$M" ssh-stanza:"$M" \
-         unknown-stanza:"$M" two-x25519:"needs exactly one X25519 recipient" \
-         grease-only:"needs exactly one X25519 recipient" \
+for v in scrypt:"$M" plugin-stanza:"$M" ssh-stanza:"$M" \
+         unknown-stanza:"$M" two-x25519:"needs exactly one recipient" \
+         grease-only:"needs exactly one recipient" \
+         pq-stanza:"a blob made for another key" \
          armored-b64:"armored" armored-raw:"armored"; do
   expect_refusal "vector ${v%%:*}" 1 "${v#*:}" \
     consume --label test --check --blob-file vectors/"${v%%:*}".txt
@@ -1786,9 +1891,19 @@ expect_refusal "an identity with two secret keys" 1 "holds 2 secret keys" \
 { cat "$TMPKEY"; echo "AGE-PLUGIN-FOO-1QQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQ"; } >"$S/id-plugin.txt"
 expect_refusal "a plugin identity line" 1 "plugin identity" \
   env HANDOFF_PRIVKEY="$S/id-plugin.txt" python3 ../consume.py --label example --check --blob-file blob-age.txt
-{ cat "$TMPKEY"; echo "AGE-SECRET-KEY-PQ-1QQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQ"; } >"$S/id-pq.txt"
-expect_refusal "a post-quantum identity line" 1 "post-quantum identity" \
+{ cat "$TMPKEY"; grep '^AGE-SECRET-KEY-PQ-1' test-dummy-identity-pq.txt; } >"$S/id-pq.txt"; chmod 600 "$S/id-pq.txt"
+expect_refusal "a classic and a post-quantum identity line together" 1 "holds 2 secret keys" \
   env HANDOFF_PRIVKEY="$S/id-pq.txt" python3 ../consume.py --label example --check --blob-file blob-age.txt
+# The shape alone refuses a line of the right length with a character that
+# isn't bech32 (B), or in lower case, before age-keygen runs: both scripts.
+for bad in "AGE-SECRET-KEY-1$(printf 'B%.0s' $(seq 58))" "AGE-SECRET-KEY-1$(printf 'q%.0s' $(seq 58))" \
+           "AGE-SECRET-KEY-PQ-1$(printf 'B%.0s' $(seq 58))"; do
+  printf '%s\n' "$bad" >"$S/id-shape.txt"; chmod 600 "$S/id-shape.txt"
+  expect_refusal "an identity line of the wrong alphabet (consume.py)" 1 "is not an age identity file" \
+    env HANDOFF_PRIVKEY="$S/id-shape.txt" python3 ../consume.py --label example --check --blob-file blob-age.txt
+  expect_refusal "an identity line of the wrong alphabet (agent-setup.sh)" 1 "is not an age identity file" \
+    bash ../agent-setup.sh --fingerprint "$S/id-shape.txt"
+done
 cp "$RSAKEY" "$S/id-rsa.txt"
 expect_refusal "an RSA PEM at the identity path" 1 "an RSA key from 0.1.0; 0.2.0 uses age: a 0.1.0 install sets up again" \
   env HANDOFF_PRIVKEY="$S/id-rsa.txt" python3 ../consume.py --label example --check --blob-file blob-age.txt
@@ -2473,7 +2588,8 @@ fi
 echo "ok (no line-cap hint: a piped refusal, a short line at the terminal, a 2,000-byte one off macOS)"
 # A payload with only known fields gets no note.
 bash "$S/hd/handoff.sh" <<<'{"svc":"example","username":"u","password":"mk-Zq9"}' >/dev/null 2>"$S/err" || { cat "$S/err" >&2; fail "a known-fields payload was refused"; }
-! grep -q "note:" "$S/err" || fail "a payload with only known fields got a note: $(cat "$S/err")"
+# (The recipient's classic-key note isn't about the payload.)
+! grep "note:" "$S/err" | grep -qv "is a classic age key" || fail "a payload with only known fields got a note: $(cat "$S/err")"
 echo "ok (no note: a payload with only known fields)"
 # The note never prints the payload's text: a password typed in a name's
 # place, two edits from "password", is named only as "close to password"
@@ -4623,6 +4739,26 @@ mkdir "$S/tmpname/.handoff-lock"
 expect_refusal "the lock message's rmdir" 1 "rmdir '$(cd "$S/tmpname" && pwd -P)/.handoff-lock'" \
   env HANDOFF_PRIVKEY="$S/tmpname/.handoff-new.txt" bash ../agent-setup.sh --rotate
 rmdir "$S/tmpname/.handoff-lock"
+# A rotation from a classic key to a post-quantum one: a payload sent under
+# the old 48,696-byte limit fits a classic blob but not a post-quantum one,
+# so --rewrap refuses it and leaves the blob file as it was (a blob over
+# MAX_BLOB_FILE would be refused by consume.py: the credential lost).
+pqr="$S/pq-rewrap"; mkdir -p "$pqr/keys" "$pqr/store"; chmod 700 "$pqr/keys"
+cp "$TMPKEY" "$pqr/keys/k.txt.previous"; cp test-dummy-identity-pq.txt "$pqr/keys/k.txt"
+chmod 600 "$pqr/keys/k.txt" "$pqr/keys/k.txt.previous"
+big=$(python3 -c 'print("{\"svc\":\"example\",\"password\":\"" + "x" * 48560 + "\"}", end="")')
+[ "${#big}" -gt 47500 ] && [ "${#big}" -le 48696 ] || fail "test setup: the old-limit payload is ${#big} bytes"
+printf '%s' "$big" | "$AGE" -r "$(cat handoff-test.age)" | base64 | tr -d '\n' >"$pqr/store/b.txt"
+chmod 600 "$pqr/store/b.txt"; cp -p "$pqr/store/b.txt" "$pqr/before.txt"
+if [ "$AGE_PQ" = 1 ]; then
+  expect_refusal "--rewrap to a post-quantum key of a payload over its limit" 1 "the payload is too big for this key (a post-quantum blob carries at most 47237 bytes)" \
+    env HANDOFF_PRIVKEY="$pqr/keys/k.txt" python3 ../consume.py --label example --rewrap --blob-file "$pqr/store/b.txt"
+else
+  expect_refusal "--rewrap to a post-quantum key, age before 1.3.0" 1 "post-quantum keys need age 1.3.0 or newer" \
+    env HANDOFF_PRIVKEY="$pqr/keys/k.txt" python3 ../consume.py --label example --rewrap --blob-file "$pqr/store/b.txt"
+fi
+cmp -s "$pqr/store/b.txt" "$pqr/before.txt" || fail "a refused --rewrap changed the blob file"
+[ "$(ls -A "$pqr/store")" = b.txt ] || fail "a refused --rewrap left a file beside the blob: $(ls -A "$pqr/store")"
 echo "ok"
 fi
 
@@ -4680,6 +4816,13 @@ has() {  # DESC LINE-PREFIX-REGEX: a check line matching it is in out
 hasnt() {
   ! grep -qE -- "^$2" "$C8/out" || { cat "$C8/out" >&2; fail "$1: unexpected line '$2'"; }
 }
+# No FAIL, and no INFO but the classic-key note, which is there exactly when
+# the key is classic (age before 1.4.0 makes one).
+clean_but_key_type() {  # DESC classic|post-quantum
+  hasnt "$1" "FAIL "
+  if [ "$2" = classic ]; then has "$1" "INFO key type: "; else hasnt "$1" "INFO key type: "; fi
+  ! grep -E '^INFO ' "$C8/out" | grep -qv '^INFO key type: ' || { cat "$C8/out" >&2; fail "$1: an INFO line other than the key type"; }
+}
 # A directory of symlinks to the named tools (and none other): a PATH that
 # lacks one of them. mkpath DIR TOOL...
 mkpath() {
@@ -4705,10 +4848,25 @@ run8 "handoff.sh --check-setup" 0 env TMPDIR="$C8/tmp" PATH="$P_ALL" "$BASH" "$H
 for n in bash age age-keygen jq "jq rawfile" "round trip" header base64 recipient; do
   has "handoff.sh --check-setup" "PASS $n: "
 done
-hasnt "handoff.sh --check-setup" "(FAIL|INFO) "
-[ "$(wc -l <"$C8/out")" -eq 9 ] || { cat "$C8/out" >&2; fail "handoff.sh --check-setup: not nine lines"; }
+# handoff-test.age is a classic recipient: nine PASS lines and the note.
+clean_but_key_type "handoff.sh --check-setup" classic
+has "handoff.sh --check-setup" "PASS recipient: .* is a valid classic age recipient"
+[ "$(wc -l <"$C8/out")" -eq 10 ] || { cat "$C8/out" >&2; fail "handoff.sh --check-setup: not ten lines"; }
 [ ! -s "$C8/err" ] || { cat "$C8/err" >&2; fail "handoff.sh --check-setup wrote to stderr"; }
-echo "ok (handoff.sh --check-setup)"
+# A post-quantum recipient: nine PASS lines, no note; with an age older
+# than 1.3.0, a FAIL that names the version it needs.
+install_handoff handoff-test-pq.age "$C8/hdpq/handoff.sh"
+if [ "$AGE_PQ" = 1 ]; then
+  run8 "handoff.sh --check-setup, post-quantum recipient" 0 env TMPDIR="$C8/tmp" PATH="$P_ALL" "$BASH" "$C8/hdpq/handoff.sh" --check-setup
+  clean_but_key_type "handoff.sh --check-setup, post-quantum recipient" post-quantum
+  has "handoff.sh --check-setup, post-quantum recipient" "PASS recipient: .* is a valid post-quantum age recipient"
+  [ "$(wc -l <"$C8/out")" -eq 9 ] || { cat "$C8/out" >&2; fail "handoff.sh --check-setup, post-quantum recipient: not nine lines"; }
+else
+  run8 "handoff.sh --check-setup, post-quantum recipient, old age" 1 env TMPDIR="$C8/tmp" PATH="$P_ALL" "$BASH" "$C8/hdpq/handoff.sh" --check-setup
+  has "handoff.sh --check-setup, post-quantum recipient, old age" "FAIL recipient: .*post-quantum keys need age 1.3.0 or newer"
+  [ "$(grep -c '^FAIL ' "$C8/out")" = 1 ] || { cat "$C8/out" >&2; fail "handoff.sh --check-setup, post-quantum recipient, old age: not one FAIL line"; }
+fi
+echo "ok (handoff.sh --check-setup, classic and post-quantum recipients)"
 # A caller's SHELLOPTS=noclobber doesn't break the base64 -d || base64 -D
 # fallback (its second write to the same file), as on a base64 with only -D.
 rm -rf "$C8/p-b64"; cp -RP "$P_ALL" "$C8/p-b64"; rm "$C8/p-b64/base64"
@@ -4816,10 +4974,13 @@ head -c \$((n - 1)) "\$f"
 if [ "\$last" = X ]; then printf Y; else printf X; fi
 rm -f "\$f"
 EOF
+# The second recipient is of the first one's type: age 1.4.0 won't mix a
+# classic and a post-quantum recipient in one file.
 cat >"$C8/stub-two/age" <<EOF
 #!/bin/sh
 case "\$1" in --version|-d) exec "$REAL_AGE" "\$@" ;; esac
-exec "$REAL_AGE" "\$@" -r "$(cat handoff-test.age)"
+if [ \${#2} -gt 62 ]; then r2="$(cat handoff-test-pq.age)"; else r2="$(cat handoff-test.age)"; fi
+exec "$REAL_AGE" "\$@" -r "\$r2"
 EOF
 mkdir -p "$C8/stub-differ"
 cat >"$C8/stub-differ/age" <<EOF
@@ -4852,12 +5013,18 @@ cat "$1"
 EOF
   chmod 755 "$C8/stub-vec/age"
 }
-for v in scrypt two-x25519 grease-only plugin-stanza pq-stanza ssh-stanza unknown-stanza armored-b64; do
+for v in scrypt two-x25519 grease-only plugin-stanza ssh-stanza unknown-stanza armored-b64; do
   base64 -d <"vectors/$v.txt" >"$C8/vec/$v.bin"
   vec_age "$C8/vec/$v.bin"
   run8 "header vector $v" 1 env TMPDIR="$C8/tmp" PATH="$C8/stub-vec:$P_ALL" "$BASH" "$H8" --check-setup
   has "vector $v" "FAIL header: "
 done
+# A post-quantum stanza is a listed type: its header passes (the round trip
+# fails, the blob being for another key).
+base64 -d <vectors/pq-stanza.txt >"$C8/vec/pq-stanza.bin"
+vec_age "$C8/vec/pq-stanza.bin"
+run8 "header vector pq-stanza" 1 env TMPDIR="$C8/tmp" PATH="$C8/stub-vec:$P_ALL" "$BASH" "$H8" --check-setup
+has "vector pq-stanza" "PASS header: exactly one recipient stanza"
 vec_age "$PWD/vectors/armored-raw.txt"
 run8 "header vector armored-raw" 1 env TMPDIR="$C8/tmp" PATH="$C8/stub-vec:$P_ALL" "$BASH" "$H8" --check-setup
 has "vector armored-raw" "FAIL header: "
@@ -4950,7 +5117,11 @@ run8 "agent-setup.sh --check-setup" 0 env TMPDIR="$C8/tmp" PATH="$P_ALL" HANDOFF
 for n in age age-keygen python3 "round trip" header base64 identity; do
   has "agent-setup.sh --check-setup" "PASS $n: "
 done
-hasnt "agent-setup.sh --check-setup" "(FAIL|INFO) "
+# The key setup made: the type this age-keygen makes by default.
+akey_type=classic
+[ "$(bash ../agent-setup.sh --fingerprint "$AKEY" 2>/dev/null | sed -n 's/^recipient: //p' | wc -c)" -le 63 ] || akey_type=post-quantum
+clean_but_key_type "agent-setup.sh --check-setup" "$akey_type"
+has "agent-setup.sh --check-setup" "PASS identity: .*, $akey_type)"
 [ ! -s "$C8/err" ] || { cat "$C8/err" >&2; fail "agent-setup.sh --check-setup wrote to stderr"; }
 [ "$sum_before" = "$(sha "$AKEY")" ] || fail "--check-setup changed the real key"
 echo "ok (agent-setup.sh --check-setup)"
@@ -4960,7 +5131,7 @@ echo "ok (agent-setup.sh --check-setup)"
 run8 "agent-setup.sh --check-setup, HANDOFF_BLOB and HANDOFF_LABEL exported" 0 \
   env TMPDIR="$C8/tmp" PATH="$P_ALL" HANDOFF_PRIVKEY="$AKEY" HANDOFF_BLOB=x HANDOFF_LABEL=other "$BASH" "$A8" --check-setup
 has "HANDOFF_BLOB exported" "PASS round trip: "
-hasnt "HANDOFF_BLOB exported" "(FAIL|INFO) "
+clean_but_key_type "HANDOFF_BLOB exported" "$akey_type"
 echo "ok (agent-setup.sh --check-setup ignores the caller's HANDOFF_BLOB and HANDOFF_LABEL)"
 
 exec 9<>"$C8/stdin.fifo"
@@ -5029,7 +5200,7 @@ has "agent differ" "FAIL round trip: "
 run8 "agent: an age that writes a second stanza" 1 env TMPDIR="$C8/tmp" PATH="$C8/stub-two:$P_ALL" HANDOFF_PRIVKEY="$AKEY" "$BASH" "$A8" --check-setup
 has "agent second stanza" "FAIL header: "
 # consume.py's header rule, through the vectors.
-for v in scrypt two-x25519 grease-only plugin-stanza pq-stanza ssh-stanza unknown-stanza armored-b64; do
+for v in scrypt two-x25519 grease-only plugin-stanza ssh-stanza unknown-stanza armored-b64; do
   vec_age "$C8/vec/$v.bin"
   run8 "agent: header vector $v" 1 env TMPDIR="$C8/tmp" PATH="$C8/stub-vec:$P_ALL" HANDOFF_PRIVKEY="$AKEY" "$BASH" "$A8" --check-setup
   has "agent vector $v" "FAIL header: "

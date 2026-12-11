@@ -3,7 +3,8 @@
 # decrypt the blobs, e.g. your Muse's VM): once to make the identity, and
 # again for recipients and rotations.
 #
-# Makes an age identity (X25519) for the Credential Lockbox:
+# Makes an age identity for the Credential Lockbox (the type age-keygen makes:
+# post-quantum from age 1.4.0, classic X25519 before; DESIGN.md, Key types):
 #   identity:  ~/.config/handoff/handoff-identity.txt  (mode 0600, NEVER shared)
 #   recipient: printed at the end, for the user to save as handoff-<name>.age beside handoff.sh
 # The recipient is the identity's public key, one line (age1…). The human
@@ -94,11 +95,51 @@ lock=""
 yes=""
 key_given=0
 
-# The shapes of the lines of an age identity file, as consume.py's
-# AGE_SECRET_RE and AGE_RECIPIENT_RE spell them (bech32: 58 characters of the
-# alphabet, lowercase for a recipient; no range, so no locale changes them).
-SECRET_RE='^AGE-SECRET-KEY-1[QPZRY9X8GF2TVDW0S3JN54KHCE6MUA7L]{58}$'
-RECIPIENT_RE='^age1[qpzry9x8gf2tvdw0s3jn54khce6mua7l]{58}$'
+# The age key types accepted: the allowlist (DESIGN.md, Key types), kept
+# equal to consume.py's KEY_TYPES (and handoff.sh's and handoff.ps1's).
+# Constants only: nothing here ever comes from the environment, a file or a
+# store, and a type not listed (age1tag1..., a plugin) is refused. One row
+# per type: name, recipient prefix and length, identity prefix and length,
+# stanza type. After each prefix come only characters of the bech32
+# alphabet, lowercase in a recipient and uppercase in an identity (listed,
+# not a range, so no locale changes them). MAX_KEY_BYTES above stays a
+# ceiling of its own. (A length test, not a {1952} repeat: macOS's regex
+# library repeats at most 255 times.)
+KEY_TYPES='classic age1 62 AGE-SECRET-KEY-1 74 X25519
+post-quantum age1pq1 1959 AGE-SECRET-KEY-PQ-1 77 mlkem768x25519'
+BECH32_LOWER=qpzry9x8gf2tvdw0s3jn54khce6mua7l
+BECH32_UPPER=QPZRY9X8GF2TVDW0S3JN54KHCE6MUA7L
+
+# Prints the KEY_TYPES name of TEXT as a recipient or an identity line, or
+# fails if it is neither of a listed type. Its argument only: a secret line
+# goes to no file or command.
+key_type() {  # recipient|identity TEXT
+  local kind=$1 text=$2 row prefix len alpha body IFS
+  # One row at a time, split on blanks (no here-document: bash before 5.1
+  # backs one with a temporary file).
+  IFS=$'\n'
+  for row in $KEY_TYPES; do
+    IFS=' '
+    # shellcheck disable=SC2086 # the row's words, from the constants above
+    set -- $row
+    IFS=$'\n'
+    if [ "$kind" = recipient ]; then
+      prefix=$2 len=$3 alpha=$BECH32_LOWER
+    else
+      prefix=$4 len=$5 alpha=$BECH32_UPPER
+    fi
+    case "$text" in "$prefix"*) ;; *) continue ;; esac
+    [ "${#text}" -eq "$len" ] || continue
+    body=${text#"$prefix"}
+    case "$body" in ''|*[!"$alpha"]*) continue ;; esac
+    printf '%s\n' "$1"
+    return 0
+  done
+  return 1
+}
+
+# The note for a classic key, beside its recipient and in --check-setup.
+CLASSIC_NOTE="this is a classic age key: age 1.4.0 and newer make post-quantum keys instead. Moving to one later is a key rotation (ROTATION.md)"
 
 # HOME is needed only for the default paths and for a leading ~: an absolute
 # HANDOFF_KEY_DIR, HANDOFF_PRIVKEY or KEY works without it, as in consume.py.
@@ -269,10 +310,10 @@ keygen_cannot_run() {  # RC
 # file in it. Returns 1 if the file can't be used at all (missing, a symlink,
 # loose, someone else's, unreadable, too big, or age-keygen won't run or load
 # it), 2 if it was read and isn't one plain age identity (an RSA key from
-# 0.1.0, another text, a plugin or post-quantum identity, a recipient, two
-# secret keys). The recipient is age-keygen -y's, never a comment's.
+# 0.1.0, another text, a plugin identity, a recipient, two secret keys).
+# The recipient is age-keygen -y's, never a comment's.
 recipient_of() {  # FILE
-  local f=$1 mode size data line secrets=0 recipient=0 out rc=0
+  local f=$1 mode size data line secrets=0 recipient=0 out rc=0 id_type=
   if [ -L "$f" ]; then
     echo "key file at $(qp "$f") is a symbolic link; give the identity file itself. Refusing." >&2
     return 1
@@ -320,13 +361,10 @@ recipient_of() {  # FILE
       AGE-PLUGIN-*)
         echo "the identity at $(qp "$f") holds a plugin identity; only a plain age identity is supported" >&2
         return 2 ;;
-      AGE-SECRET-KEY-PQ-1*)
-        echo "the identity at $(qp "$f") is a post-quantum identity; only a plain age identity is supported" >&2
-        return 2 ;;
     esac
-    if [[ $line =~ $SECRET_RE ]]; then
+    if id_type=$(key_type identity "$line"); then
       secrets=$((secrets + 1))
-    elif [[ $line =~ $RECIPIENT_RE ]]; then
+    elif key_type recipient "$line" >/dev/null; then
       recipient=1
     else
       echo "the file at $(qp "$f") is not an age identity file" >&2
@@ -356,11 +394,21 @@ recipient_of() {  # FILE
   out=$(printf '%s\n' "$data" | age_keygen -y 2>/dev/null) || rc=$?
   if [ "$rc" -ne 0 ]; then
     keygen_cannot_run "$rc" && return 1
-    echo "cannot load the age identity at $(qp "$f")" >&2
+    # An age-keygen before 1.3.0 doesn't know a post-quantum identity: say so.
+    if [ "$id_type" = post-quantum ]; then
+      echo "cannot load the age identity at $(qp "$f"): it is a post-quantum key, and post-quantum keys need age 1.3.0 or newer (README.md, Installing age)" >&2
+    else
+      echo "cannot load the age identity at $(qp "$f")" >&2
+    fi
     return 1
   fi
-  if ! [[ $out =~ $RECIPIENT_RE ]]; then
-    echo "cannot load the age identity at $(qp "$f")" >&2
+  if ! key_type recipient "$out" >/dev/null; then
+    # (age-keygen 1.0.0 exits 0 on a post-quantum identity, printing no recipient.)
+    if [ "$id_type" = post-quantum ]; then
+      echo "cannot load the age identity at $(qp "$f"): it is a post-quantum key, and post-quantum keys need age 1.3.0 or newer (README.md, Installing age)" >&2
+    else
+      echo "cannot load the age identity at $(qp "$f")" >&2
+    fi
     return 1
   fi
   printf '%s\n' "$out"
@@ -507,6 +555,10 @@ show_recipient() {  # RECIPIENT
   echo "(handoff-muse.age for the default name; SETUP.md step 3). The file holds this one line:"
   echo
   printf '%s\n' "$1"
+  if [ "$(key_type recipient "$1")" = classic ]; then
+    echo
+    echo "(Note: $CLASSIC_NOTE.)"
+  fi
 }
 
 # --rotate's save instructions, only for the key the wrappers use: a KEY
@@ -694,7 +746,7 @@ cs_out() {  # STATUS NAME DETAIL
   [ "$1" != FAIL ] || cs_failed=1
 }
 check_setup() {
-  local p v rc blob rcpt re have_age=0 have_keygen=0 have_py=0 here consume
+  local p v rc blob rcpt have_age=0 have_keygen=0 have_py=0 here consume krcpt ktype
   local payload rt="" hdr="" b64="" want k kmsg kc same got wl who pw pwn kd lockd
   set +e
   # The traps first, so no signal can fall between the folder and its cleanup
@@ -742,14 +794,13 @@ check_setup() {
     here=${BASH_SOURCE[0]-}
     case "$here" in */*) here=${here%/*} ;; *) here=. ;; esac
     consume=$here/consume.py
-    re='^age1[qpzry9x8gf2tvdw0s3jn54khce6mua7l]{58}$'
     # The throwaway password, written once: the payload, its length and the
     # byte check below all come from it.
     pw='pässwörd-ü-日本'
     pwn=$(printf '%s' "$pw" | LC_ALL=C wc -c | tr -d ' ')
     payload="{\"svc\":\"check\",\"password\":\"$pw\"}"
     rcpt=$(env -i PATH="${PATH-}" age-keygen -y "$newd/id.txt" </dev/null 2>/dev/null)
-    if [[ ! "$rcpt" =~ $re ]]; then
+    if ! key_type recipient "$rcpt" >/dev/null; then
       rt="FAIL|age-keygen -y did not print a recipient for the throwaway identity"
     elif [ ! -f "$consume" ]; then
       rt="FAIL|consume.py is not beside agent-setup.sh ($here)"
@@ -794,13 +845,13 @@ password: $pwn bytes"
           [ "$got" = "$(printf '%s' "$pw" | od -An -tx1 | tr -d ' \n')" ] && same=yes
         fi
         if [ "$same" = yes ]; then
-          hdr="PASS|consume.py accepted the header: exactly one X25519 stanza"
+          hdr="PASS|consume.py accepted the header: exactly one recipient stanza"
           rt="PASS|encrypted, then decrypted by consume.py: the $pwn-byte UTF-8 password came back unchanged, byte for byte"
         elif [ "$rc" -eq 0 ] && [ "$v" = "$want" ] && [ -z "$got" ]; then
           # --check worked; running a program with the password didn't. Its
           # last stderr line: consume.py's own message, or a traceback's
           # exception (a non-UTF-8 locale can't pass the password on).
-          hdr="PASS|consume.py accepted the header: exactly one X25519 stanza"
+          hdr="PASS|consume.py accepted the header: exactly one recipient stanza"
           kmsg=$(grep -v '^[[:space:]]*$' "$newd/rerr" 2>/dev/null | tail -n 1)
           kmsg=${kmsg#consume.py: }
           case "$kmsg" in
@@ -808,10 +859,10 @@ password: $pwn bytes"
           esac
           rt="FAIL|consume.py --check passed, but running a program with the password failed: ${kmsg:-no message}"
         elif [ "$rc" -eq 0 ] && [ "$v" = "$want" ]; then
-          hdr="PASS|consume.py accepted the header: exactly one X25519 stanza"
+          hdr="PASS|consume.py accepted the header: exactly one recipient stanza"
           rt="FAIL|consume.py passed on a password other than the one encrypted"
         elif [ "$rc" -eq 0 ]; then
-          hdr="PASS|consume.py accepted the header: exactly one X25519 stanza"
+          hdr="PASS|consume.py accepted the header: exactly one recipient stanza"
           rt="FAIL|consume.py --check decrypted something other than what was encrypted"
         else
           kmsg=$(head -n 1 "$newd/cerr" 2>/dev/null)
@@ -889,8 +940,10 @@ password: $pwn bytes"
       cs_out FAIL identity "$kmsg"
     elif [ -e "$k.previous.previous" ] || [ -L "$k.previous.previous" ]; then
       cs_out FAIL identity "$(shown "$k.previous.previous") exists: the keys aren't where a rotation keeps them (ROTATION.md: A .previous.previous file)"
-    elif recipient_of "$k" >/dev/null 2>"$newd/kerr"; then
-      cs_out PASS identity "the key at $(shown "$k") passes the identity checks (owner-only, one plain age identity)"
+    elif krcpt=$(recipient_of "$k" 2>"$newd/kerr"); then
+      ktype=$(key_type recipient "$krcpt")
+      cs_out PASS identity "the key at $(shown "$k") passes the identity checks (owner-only, one plain age identity, $ktype)"
+      [ "$ktype" != classic ] || cs_out INFO "key type" "$CLASSIC_NOTE"
       if rotate_would_sweep "$k"; then who=rotate; fi
     else
       kmsg=$(head -n 1 "$newd/kerr" 2>/dev/null)

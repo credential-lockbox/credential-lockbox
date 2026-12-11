@@ -7,6 +7,10 @@ Each DIR holds the *.blob, *.expect.json and (where present) *.payload files
 that run-test.ps1 leaves under $RUNNER_TEMP/handoff-ps-interop/ps<major>.
 For every blob: age (the dummy identity) decrypts it to the exact payload
 bytes (when a .payload file exists) or to JSON equal to the expected JSON.
+A blob whose name ends in -pq was made for the post-quantum recipient
+(handoff-test-pq.age) and opens with the post-quantum dummy identity, through
+the age named by HANDOFF_INTEROP_PQ_AGE if set (post-quantum keys need age
+1.3.0 or newer; CI opens the rest with the distribution's older age).
 Three named blobs also go through consume.py:
 
   expected      --check output equals expected-check.txt
@@ -18,8 +22,10 @@ Three named blobs also go through consume.py:
 and every payload-* blob (payload-cases.json's accepted cases) must open
 with consume.py --check under its own svc.
 
+  expected-pq   (age only) the post-quantum recipient's blob of expected.json
+
 Exits non-zero, with a message, on the first mismatch, or when a directory
-lacks one of the three named blobs.
+lacks one of the four named blobs.
 """
 import base64
 import json
@@ -32,7 +38,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 CONSUME = HERE.parent / "consume.py"
-REQUIRED = ("expected", "nonascii", "private-key")
+REQUIRED = ("expected", "nonascii", "private-key", "expected-pq")
 ENV_NAMES = {
     "username": b"SERVICE_USERNAME",
     "password": b"SERVICE_PASSWORD",
@@ -66,10 +72,11 @@ def run(argv, env=None, data=None):
 def main(dirs):
     tmp = Path(tempfile.mkdtemp(prefix="handoff-interop-"))
     try:
-        key = tmp / "identity.txt"
-        shutil.copyfile(HERE / "test-dummy-identity.txt", key)
-        key.chmod(0o600)
-        env = dict(os.environ, HANDOFF_PRIVKEY=str(key))
+        keys = {}
+        for kind, src in (("classic", "test-dummy-identity.txt"), ("pq", "test-dummy-identity-pq.txt")):
+            keys[kind] = tmp / ("identity-%s.txt" % kind)
+            shutil.copyfile(HERE / src, keys[kind])
+            keys[kind].chmod(0o600)
         total = 0
         for d in map(Path, dirs):
             blobs = sorted(d.glob("*.blob"))
@@ -79,10 +86,13 @@ def main(dirs):
                     fail("%s: no %s.blob (found: %s)" % (d, need, " ".join(sorted(names))))
             for blob in blobs:
                 name = blob.name[: -len(".blob")]
+                key = keys["pq" if name.endswith("-pq") else "classic"]
+                env = dict(os.environ, HANDOFF_PRIVKEY=str(key))
                 expect_text = (d / (name + ".expect.json")).read_text(encoding="utf-8")
                 expect = json.loads(expect_text)
                 raw = base64.b64decode(blob.read_text(encoding="ascii").strip(), validate=True)
-                rc, plain, err = run(["age", "--decrypt", "-i", str(key)], data=raw)
+                age = os.environ.get("HANDOFF_INTEROP_PQ_AGE", "age") if name.endswith("-pq") else "age"
+                rc, plain, err = run([age, "--decrypt", "-i", str(key)], data=raw)
                 if rc != 0:
                     fail("%s/%s: age: %s" % (d, name, err.decode("utf-8", "replace")))
                 payload = d / (name + ".payload")
