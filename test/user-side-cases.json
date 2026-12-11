@@ -91,67 +91,88 @@
   "stderr_contains": "is saved as UTF-16"
  },
  {
-  "name": "pq",
+  "name": "pq-short",
   "file_bytes_b64": "YWdlMXBxMXFxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcXEK",
-  "to": "pq",
+  "to": "pq-short",
   "exit": 1,
-  "stderr_contains": "is not an age X25519 recipient"
+  "stderr_contains": "is not an age recipient of a type"
+ },
+ {
+  "name": "pq-cut-to-62",
+  "file_bytes_b64": "YWdlMXBxMWFhem5keGo4cWh5NWU5dzg4dHI0d2t2dXd4ZXhsanJtZDIzZ3Z3OGt4cDUyeWF1NXg3eXo2YXMK",
+  "to": "pq-cut-to-62",
+  "exit": 1,
+  "stderr_contains": "is not an age recipient of a type"
+ },
+ {
+  "name": "pq-one-short",
+  "file_bytes_b64": "YWdlMXBxMWFhem5keGo4cWh5NWU5dzg4dHI0d2t2dXd4ZXhsanJtZDIzZ3Z3OGt4cDUyeWF1NXg3eXo2YXNtMnQ5OWMyeDN1YW13NW1xY2R1YzRkYzl4ODA2dGs4ZzM5Z3hhM2txazNmM2MyYThqY3VzcnlrZTBnODhkdno2d201YWg1dDBxajZ2NG5kYzVsMmFocTYyaHJoeHk1Mm02cDQ2MGMydGt4ZHp4OTZyZXNwdWt6dXBxZWpwZmNwcjhqNTYzbTR2MDMycW1uOWp1cTZ6M3ZobGRqZ2NxcDd1MzhtZ3RxNWx5cnVqOXB3Z2x2a2x6Y2V4Z2g3c3oybDJ0c3BtZ2t2MHdjZHhkbTN1eXEwbThzYWQzYzc1eHBycjMwcTA2dnBweGVsazl5OWN0aGszaHd0Nmc5ZGU4ODVhMjhhc3Znbm5ycjNqOTh2aG4ycDdkOHk1Mjk2NnZ4ZHVqcGZkbDlybDloem1sNXNwY3ZnNXlqdzluNDY0a2NscjQ4Z3BwZjB6dnVwYzlwZGxmNWhnZWY4ajYwM3g1MGtmeG56M2dlbmY4cDR2Mzhkbjd4MnN6Mnd6ZHkyZ3p4aDNobjYwemNlcTBwcTIwM3k0cmNmZDJyMzdobnZkOXpxMm5leGFlajJhM2FycDJjNnc4M3Y3NDJmZDNjMnpmcDlnZWtrM2U4a2VjM2RxN256bDlsZGpwNzM2amg1ZHY5M2QzMHZodmV5eWN6dWFzdmpkOGF0a3BtMGFmM3cycmh2ZGd1ZTN5czZ2bXJwdnYzMjdzZXVtZWpmeHZ3a3Vwd3NrdmR0OWN2a3JjeXlobnM1cmxmOTdkMnkycGZ1cHZ0cXE2M3R0OHlrdHI2eHM4OWFhd3RsNTk0ZjBnZHo2enk4bHp0ZHdqcGFyZHpmcnZkMjg4aGZ2MjQ5bDQyZXNjZWU0cXh5Zm51c2Y5Znp5bDgwOGRxOXE1MDZxZ2puMjZ3aHpwdDl5bHhmeDh3djN1eXhqaHhydnJ3M2FwMndtaGMzNXducnpwYXp6ZDc0bjJlYTY0ZXg4bmp4ZDdqbHl1bTVxdmt5cWNrMzd5d2RkcGV6NmVseGhteHhuOHZ3dnAyazZ2cGtqa2Z0a3RhdzVsYTc0MG52eXh4M3JnM3dqbmU4a2NjN216M2E1d2g5NXI0dGN1cnAyNmp0amV0M2dobjV5a3pmajQ1YzRqdHNnendudXF5dTY0cDdycWRkZ2szaDRnNG1zNWgyam53MjJ1dmZqcXJrbngyZWU0dzQ2cDNzdnBnd3phZjNkMDZ4Z3RjbGtjZmV1NXlyd21rdjVmMHpxanBoeTJlaDV5OWY5NWdkd201MjRnd3FmaDhwNjUzZWFxd3ZobXg3a3F4NGdhN2o0aGtodjJtdWZocGcwbThyNTNmczBrOWNmcmM5ZnpxNzU4Z2Z5ZndjZDQzZjVyOXFmbjl2Mm5zanprbnlraHllZWRkMnc3dnk1OWwyZTZ4eDZlNWx4cXdqa2N6d21lNmc0aHp0amd6OHdwcjNkNWs4dzZ0ZGc1dXc5d2V1ZXRxdGxwOTd1cXl3Nm1qcDlmY2pueHh3eHlmMHd1Z3l5YXM5YzZjMjBweXZ6dXB2dDRneXB4a2c4ejQ5d2tjZjQ3czRtNmVzNXMyZzR1aGhsM2NnY3c2MHAyZnlxamo1dHMzcm1jZGV1dXlmcHc4OWhmcGE2NTU1cms3MjBwdnNqYXNocG5jaHk2ZDZmejg3OWhueWZ6bm5tN2V5aHE4dzVxcTljOGhmanBueDI5cWswdzN0NG15eTU4OTM1emNqdG10Mm5tanc5M2QybG0wdnVndXRyZ202Z2pjMmQza2dydWtsOXVwbnl2dWt2OWNtams1d2VjZXFocXY5M3RqcWNjbno2dHgzNnU4dTg1ZXRnM3gzdmR0MnlnczQ5cDc2c2c0a3NyZWZlc2hwbDRkanQ4ZGR6YzI2bXN2bXk4OTNnZXJqdW1renk4bXJ6ZzQ1a3IyZjVjOGxwcXdxdDB3ZWc1bDJqemEwdXUyaDZ1dmU2Z2VyNDN5NmU2dWpxM3YzdWoyYzVqdm5nMzQwcGZreDZ2cmplcHNoMzloZmt2a3VzeW52bGdyanFxbmp0czI1bnFrNGR4c3VxdHF2cXd5NGxjY2oyMmttOTR1MnJ1OWRwZ2o5bTI3Njk3enEyM2hwYXVyejl0d2gyazRuaDljczBlcTN2bXN2dHM3NmZqcnlhZndrbmhuM2U0MmRmcDNyZTZhODhrNWM2NnE4dWVtZzgzZjdmNXBjZWZseWs0am50MjgweXoyZWdqMnZndnR2NHpwcm1mZWh5dGplMGR1ZzNwM2pxNnB5czNjajRqZ3ZxOWhxY3ZueHBydXg2ZG42N3ZocW1mbjZ5OHh6MGp2cWVxazZjc3I4bjhldzJ6OTRxZDA5Y2h5NGR5azNjNWxoa2d2em5ocHE1eTU2eTdsdnpqNzN3dDg3OW05Mjk3NHJwM2F0ampkM200ZHFqNzR1NW1jN240ZGc5Yzd3c2Y1M2dteGc3enV5cWpybWRubHBnOG15aDlrY3Z4cXQ3MDdtbnc2dnJwMm1kcGs3Y3pqa2g1dmMycHp5cmQ0cGcK",
+  "to": "pq-one-short",
+  "exit": 1,
+  "stderr_contains": "is not an age recipient of a type"
+ },
+ {
+  "name": "pq-one-long",
+  "file_bytes_b64": "YWdlMXBxMWFhem5keGo4cWh5NWU5dzg4dHI0d2t2dXd4ZXhsanJtZDIzZ3Z3OGt4cDUyeWF1NXg3eXo2YXNtMnQ5OWMyeDN1YW13NW1xY2R1YzRkYzl4ODA2dGs4ZzM5Z3hhM2txazNmM2MyYThqY3VzcnlrZTBnODhkdno2d201YWg1dDBxajZ2NG5kYzVsMmFocTYyaHJoeHk1Mm02cDQ2MGMydGt4ZHp4OTZyZXNwdWt6dXBxZWpwZmNwcjhqNTYzbTR2MDMycW1uOWp1cTZ6M3ZobGRqZ2NxcDd1MzhtZ3RxNWx5cnVqOXB3Z2x2a2x6Y2V4Z2g3c3oybDJ0c3BtZ2t2MHdjZHhkbTN1eXEwbThzYWQzYzc1eHBycjMwcTA2dnBweGVsazl5OWN0aGszaHd0Nmc5ZGU4ODVhMjhhc3Znbm5ycjNqOTh2aG4ycDdkOHk1Mjk2NnZ4ZHVqcGZkbDlybDloem1sNXNwY3ZnNXlqdzluNDY0a2NscjQ4Z3BwZjB6dnVwYzlwZGxmNWhnZWY4ajYwM3g1MGtmeG56M2dlbmY4cDR2Mzhkbjd4MnN6Mnd6ZHkyZ3p4aDNobjYwemNlcTBwcTIwM3k0cmNmZDJyMzdobnZkOXpxMm5leGFlajJhM2FycDJjNnc4M3Y3NDJmZDNjMnpmcDlnZWtrM2U4a2VjM2RxN256bDlsZGpwNzM2amg1ZHY5M2QzMHZodmV5eWN6dWFzdmpkOGF0a3BtMGFmM3cycmh2ZGd1ZTN5czZ2bXJwdnYzMjdzZXVtZWpmeHZ3a3Vwd3NrdmR0OWN2a3JjeXlobnM1cmxmOTdkMnkycGZ1cHZ0cXE2M3R0OHlrdHI2eHM4OWFhd3RsNTk0ZjBnZHo2enk4bHp0ZHdqcGFyZHpmcnZkMjg4aGZ2MjQ5bDQyZXNjZWU0cXh5Zm51c2Y5Znp5bDgwOGRxOXE1MDZxZ2puMjZ3aHpwdDl5bHhmeDh3djN1eXhqaHhydnJ3M2FwMndtaGMzNXducnpwYXp6ZDc0bjJlYTY0ZXg4bmp4ZDdqbHl1bTVxdmt5cWNrMzd5d2RkcGV6NmVseGhteHhuOHZ3dnAyazZ2cGtqa2Z0a3RhdzVsYTc0MG52eXh4M3JnM3dqbmU4a2NjN216M2E1d2g5NXI0dGN1cnAyNmp0amV0M2dobjV5a3pmajQ1YzRqdHNnendudXF5dTY0cDdycWRkZ2szaDRnNG1zNWgyam53MjJ1dmZqcXJrbngyZWU0dzQ2cDNzdnBnd3phZjNkMDZ4Z3RjbGtjZmV1NXlyd21rdjVmMHpxanBoeTJlaDV5OWY5NWdkd201MjRnd3FmaDhwNjUzZWFxd3ZobXg3a3F4NGdhN2o0aGtodjJtdWZocGcwbThyNTNmczBrOWNmcmM5ZnpxNzU4Z2Z5ZndjZDQzZjVyOXFmbjl2Mm5zanprbnlraHllZWRkMnc3dnk1OWwyZTZ4eDZlNWx4cXdqa2N6d21lNmc0aHp0amd6OHdwcjNkNWs4dzZ0ZGc1dXc5d2V1ZXRxdGxwOTd1cXl3Nm1qcDlmY2pueHh3eHlmMHd1Z3l5YXM5YzZjMjBweXZ6dXB2dDRneXB4a2c4ejQ5d2tjZjQ3czRtNmVzNXMyZzR1aGhsM2NnY3c2MHAyZnlxamo1dHMzcm1jZGV1dXlmcHc4OWhmcGE2NTU1cms3MjBwdnNqYXNocG5jaHk2ZDZmejg3OWhueWZ6bm5tN2V5aHE4dzVxcTljOGhmanBueDI5cWswdzN0NG15eTU4OTM1emNqdG10Mm5tanc5M2QybG0wdnVndXRyZ202Z2pjMmQza2dydWtsOXVwbnl2dWt2OWNtams1d2VjZXFocXY5M3RqcWNjbno2dHgzNnU4dTg1ZXRnM3gzdmR0MnlnczQ5cDc2c2c0a3NyZWZlc2hwbDRkanQ4ZGR6YzI2bXN2bXk4OTNnZXJqdW1renk4bXJ6ZzQ1a3IyZjVjOGxwcXdxdDB3ZWc1bDJqemEwdXUyaDZ1dmU2Z2VyNDN5NmU2dWpxM3YzdWoyYzVqdm5nMzQwcGZreDZ2cmplcHNoMzloZmt2a3VzeW52bGdyanFxbmp0czI1bnFrNGR4c3VxdHF2cXd5NGxjY2oyMmttOTR1MnJ1OWRwZ2o5bTI3Njk3enEyM2hwYXVyejl0d2gyazRuaDljczBlcTN2bXN2dHM3NmZqcnlhZndrbmhuM2U0MmRmcDNyZTZhODhrNWM2NnE4dWVtZzgzZjdmNXBjZWZseWs0am50MjgweXoyZWdqMnZndnR2NHpwcm1mZWh5dGplMGR1ZzNwM2pxNnB5czNjajRqZ3ZxOWhxY3ZueHBydXg2ZG42N3ZocW1mbjZ5OHh6MGp2cWVxazZjc3I4bjhldzJ6OTRxZDA5Y2h5NGR5azNjNWxoa2d2em5ocHE1eTU2eTdsdnpqNzN3dDg3OW05Mjk3NHJwM2F0ampkM200ZHFqNzR1NW1jN240ZGc5Yzd3c2Y1M2dteGc3enV5cWpybWRubHBnOG15aDlrY3Z4cXQ3MDdtbnc2dnJwMm1kcGs3Y3pqa2g1dmMycHp5cmQ0cGdxcQo=",
+  "to": "pq-one-long",
+  "exit": 1,
+  "stderr_contains": "is not an age recipient of a type"
  },
  {
   "name": "tag",
   "file_bytes_b64": "YWdlMXRhZzFxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcQo=",
   "to": "tag",
   "exit": 1,
-  "stderr_contains": "is not an age X25519 recipient"
+  "stderr_contains": "is not an age recipient of a type"
  },
  {
   "name": "plugin",
   "file_bytes_b64": "YWdlMXl1YmlrZXkxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcXEK",
   "to": "plugin",
   "exit": 1,
-  "stderr_contains": "is not an age X25519 recipient"
+  "stderr_contains": "is not an age recipient of a type"
  },
  {
   "name": "uppercase",
   "file_bytes_b64": "QUdFMUxRNzdMR0c5VVFGVkVaRUFaTkhDSEdTU1g1OFlRMzQ3VjI3VVIyVTM0NkM5Ulg5TTk5NlFQRVJYSFMK",
   "to": "uppercase",
   "exit": 1,
-  "stderr_contains": "is not an age X25519 recipient"
+  "stderr_contains": "is not an age recipient of a type"
  },
  {
   "name": "len61",
   "file_bytes_b64": "YWdlMWxxNzdsZ2c5dXFmdmV6ZWF6bmhjaGdzc3g1OHlxMzQ3djI3dXIydTM0NmM5cng5bTk5NnFwZXJ4aAo=",
   "to": "len61",
   "exit": 1,
-  "stderr_contains": "is not an age X25519 recipient"
+  "stderr_contains": "is not an age recipient of a type"
  },
  {
   "name": "len63",
   "file_bytes_b64": "YWdlMWxxNzdsZ2c5dXFmdmV6ZWF6bmhjaGdzc3g1OHlxMzQ3djI3dXIydTM0NmM5cng5bTk5NnFwZXJ4aHNxCg==",
   "to": "len63",
   "exit": 1,
-  "stderr_contains": "is not an age X25519 recipient"
+  "stderr_contains": "is not an age recipient of a type"
  },
  {
   "name": "badchar",
   "file_bytes_b64": "YWdlMWxxNzdsZ2c5dXFmdmV6ZWFibmhjaGdzc3g1OHlxMzQ3djI3dXIydTM0NmM5cng5bTk5NnFwZXJ4aHMK",
   "to": "badchar",
   "exit": 1,
-  "stderr_contains": "is not an age X25519 recipient"
+  "stderr_contains": "is not an age recipient of a type"
  },
  {
   "name": "badchari",
   "file_bytes_b64": "YWdlMWxxNzdsZ2c5dXFmdmV6ZWFpbmhjaGdzc3g1OHlxMzQ3djI3dXIydTM0NmM5cng5bTk5NnFwZXJ4aHMK",
   "to": "badchari",
   "exit": 1,
-  "stderr_contains": "is not an age X25519 recipient"
+  "stderr_contains": "is not an age recipient of a type"
  },
  {
   "name": "badcharone",
   "file_bytes_b64": "YWdlMWxxNzdsZ2c5dXFmdmV6ZWExbmhjaGdzc3g1OHlxMzQ3djI3dXIydTM0NmM5cng5bTk5NnFwZXJ4aHMK",
   "to": "badcharone",
   "exit": 1,
-  "stderr_contains": "is not an age X25519 recipient"
+  "stderr_contains": "is not an age recipient of a type"
  },
  {
   "name": "badchecksum",
@@ -165,7 +186,7 @@
   "file_bytes_b64": "c3NoLWVkMjU1MTkgQUFBQUMzTnphQzFsWkRJMU5URTVBQUFBSUV4YW1wbGUK",
   "to": "notage",
   "exit": 1,
-  "stderr_contains": "is not an age X25519 recipient"
+  "stderr_contains": "is not an age recipient of a type"
  },
  {
   "name": "two",
@@ -256,7 +277,7 @@
   "file_bytes_b64": "YWdlMWxxNzdsZ2c5dXFmdmV6ZWF6bmhjaGdzc3g1OHlxMzQ3djI3dXIydTM0NmM5cng5bTk5NnFwZXJ4aHPCoAo=",
   "to": "nbsp",
   "exit": 1,
-  "stderr_contains": "is not an age X25519 recipient"
+  "stderr_contains": "is not an age recipient of a type"
  },
  {
   "name": "recipientprefix",

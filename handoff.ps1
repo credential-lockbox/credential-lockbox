@@ -4,8 +4,8 @@
 # nothing else (no bash, Git or jq). One check is handoff.sh's alone: which
 # other accounts can change the recipient file.
 #
-# The plaintext never enters the chat: it is encrypted with age (X25519) on
-# THIS machine and only the ciphertext is pasted in. The matching private
+# The plaintext never enters the chat: it is encrypted with age (to a classic
+# or post-quantum key) on THIS machine and only the ciphertext is pasted in. The matching private
 # key (an age identity) lives in a locked-down file on the agent's machine
 # and never enters chat.
 #
@@ -95,16 +95,41 @@ begin {
   # NAME's length cap;
   $MAX_NAME = 64
   # the largest payload, in bytes, handed to age (handoff.sh has the arithmetic:
-  # MAX_BLOB_FILE / 4 * 3 - 168 - 32 - 256 = 48696);
-  $MAX_PAYLOAD = 48696
+  # MAX_BLOB_FILE / 4 * 3 - 1627 - 32 - 256 = 47237, for a post-quantum header);
+  $MAX_PAYLOAD = 47237
   # the bounded read: MAX_PAYLOAD and room for what is dropped before the
   # count (a byte-order mark, trailing line ends), as in handoff.sh;
   $READ_CAP = $MAX_PAYLOAD + 4096
   # the credential fields: consume.py's DEFAULT_ENV_MAP's keys, in its order;
   $KNOWN_FIELDS = 'username password api_key_id api_key_secret token_id token_secret private_key app_id installation_id'
-  # an X25519 recipient exactly: age1 and 58 lowercase bech32 characters. \z,
-  # not $, which .NET also matches before a final newline.
-  $RECIPIENT_RE = '^age1[qpzry9x8gf2tvdw0s3jn54khce6mua7l]{58}\z'
+  # the age key types accepted: the allowlist (DESIGN.md, Key types), kept
+  # equal to consume.py's KEY_TYPES and handoff.sh's. Constants only: nothing
+  # here ever comes from the environment, a file or a store, and a type not
+  # listed (age1tag1..., a plugin) is refused. Per type: name, recipient
+  # prefix and length, identity prefix and length, stanza type. After each
+  # prefix come only characters of the bech32 alphabet, lowercase in a
+  # recipient. MAX_KEY_BYTES above stays a ceiling of its own.
+  $KEY_TYPES = @(
+    @('classic', 'age1', 62, 'AGE-SECRET-KEY-1', 74, 'X25519'),
+    @('post-quantum', 'age1pq1', 1959, 'AGE-SECRET-KEY-PQ-1', 77, 'mlkem768x25519')
+  )
+  $BECH32 = 'qpzry9x8gf2tvdw0s3jn54khce6mua7l'
+  # The KEY_TYPES name of a recipient, or $null if it isn't one of a listed
+  # type. Ordinal, character by character: no culture or regex options apply.
+  function Get-RecipientType([string]$Text) {
+    foreach ($t in $KEY_TYPES) {
+      if ($Text.Length -ne $t[2] -or -not $Text.StartsWith($t[1], [StringComparison]::Ordinal)) { continue }
+      $ok = $true
+      foreach ($ch in $Text.Substring($t[1].Length).ToCharArray()) {
+        if ($BECH32.IndexOf($ch) -lt 0) { $ok = $false; break }
+      }
+      if ($ok) { return $t[0] }
+    }
+    return $null
+  }
+  $RECIPIENT_TYPE = $null
+  # -CheckSetup's note for a classic recipient.
+  $CLASSIC_NOTE = 'a classic age key: it works, and your agent can make a post-quantum key (ROTATION.md)'
 
   $EndKey = 'Ctrl-D'
   if ($OnWindows) { $EndKey = 'Ctrl-Z' }
@@ -432,8 +457,9 @@ stdout is ONLY the base64 ciphertext; all prompts go to stderr.
     if ($text -cmatch '[Rr]ecipient:|["''`]|\xE2\u0080[\u0098\u0099\u009C\u009D]') { $extra ='. Keep only the age1... text, without "recipient:", quotes or backticks' }
     if ($lines.Count -ne 1) { Stop-Key "$kf must hold exactly one age recipient line (age1...), as agent-setup.sh prints it$extra" }
     $RECIPIENT = $lines[0]
-    if ($RECIPIENT -cnotmatch $RECIPIENT_RE) {
-      Stop-Key "$kf is not an age X25519 recipient (age1 and 58 more lowercase characters), as agent-setup.sh prints it$extra"
+    $rtype = Get-RecipientType $RECIPIENT
+    if ($null -eq $rtype) {
+      Stop-Key "$kf is not an age recipient of a type handoff.ps1 accepts (classic: age1 and 58 more lowercase characters; post-quantum: age1pq1 and 1952 more), as agent-setup.sh prints it$extra"
     }
     # The bech32 checksum: age itself rejects a recipient that fails it. Asked
     # now, on nothing, so a mistyped file is refused before the secret is typed.
@@ -441,11 +467,16 @@ stdout is ONLY the base64 ciphertext; all prompts go to stderr.
     $chk = $null
     if (-not ($CheckSetup -and $script:CsNoAge)) { $chk = Invoke-Age "-r $RECIPIENT" $null }
     if (($null -eq $chk -or $chk.Exit -ne 0) -and -not ($CheckSetup -and $script:CsNoAge)) {
+      # age before 1.3.0 knows no post-quantum recipient at all.
+      if ($rtype -ceq 'post-quantum') {
+        Stop-Key "$kf holds a post-quantum recipient, and age $AgeVersion did not accept it: post-quantum keys need age 1.3.0 or newer (README.md, Installing age). If this age is that new, check the file for a typo and copy it again from the agent"
+      }
       Stop-Key "$kf is not a valid age recipient: age $AgeVersion did not accept it. Check the file for a typo and copy it again from the agent, or check that age itself runs (age --version)"
     }
     $script:keyfile = $keyfile
     $script:kf = $kf
     $script:RECIPIENT = $RECIPIENT
+    $script:RECIPIENT_TYPE = $rtype
   }
   # --- -CheckSetup: prove the tools work on this machine, by running them -------
   # One line per check on stdout (PASS, INFO or FAIL, a name, a detail), nothing
@@ -458,8 +489,8 @@ stdout is ONLY the base64 ciphertext; all prompts go to stderr.
     [Console]::Out.WriteLine("$Status ${Name}: $($Detail -replace '\s*\r?\n\s*', ' ')")
     if ($Status -ceq 'FAIL') { $script:CsFailed = $true }
   }
-  # consume.py's check_age_header: a binary age file for exactly one X25519
-  # recipient (other stanzas only "*-grease"). Returns the reason it is
+  # consume.py's check_age_header: a binary age file for exactly one recipient
+  # of a KEY_TYPES type (other stanzas only "*-grease"). Returns the reason it is
   # refused, or '' if it's fine.
   function Test-AgeHeader([byte[]]$Raw) {
     $lines = [Text.Encoding]::GetEncoding(28591).GetString($Raw).Split("`n")
@@ -477,14 +508,16 @@ stdout is ONLY the base64 ciphertext; all prompts go to stderr.
       if ($l.StartsWith('-> ', [StringComparison]::Ordinal)) {
         $inStanza = $true
         $kind = $l.Substring(3).Split(' ')[0]
-        if ([string]::Equals($kind, 'X25519', $ord)) { $x++ }
-        elseif (-not $kind.EndsWith('-grease', [StringComparison]::Ordinal)) { return 'a recipient kind other than X25519' }
+        $known = $false
+        foreach ($t in $KEY_TYPES) { if ([string]::Equals($kind, $t[5], $ord)) { $known = $true } }
+        if ($known) { $x++ }
+        elseif (-not $kind.EndsWith('-grease', [StringComparison]::Ordinal)) { return 'a recipient kind other than classic (X25519) or post-quantum' }
         continue
       }
       if (-not $inStanza) { return 'the header is malformed' }
     }
     if (-not $done) { return 'the header has no end line' }
-    if ($x -ne 1) { return "expected exactly one X25519 stanza, found $x" }
+    if ($x -ne 1) { return "expected exactly one recipient stanza, found $x" }
     return ''
   }
   function Test-BytesEqual([byte[]]$A, [byte[]]$B) {
@@ -588,10 +621,10 @@ public static class HandoffCheckCleanup {
       try {
         Get-Recipient
         $probe = 'PASS'
-        $probeMsg = "$kf is a valid age X25519 recipient"
+        $probeMsg = "$kf is a valid $($script:RECIPIENT_TYPE) age recipient"
         if (-not $haveAge) {
           $probe = 'INFO'
-          $probeMsg = "$kf has the shape of an age X25519 recipient; its checksum is not checked (no age)"
+          $probeMsg = "$kf has the shape of a $($script:RECIPIENT_TYPE) age recipient; its checksum is not checked (no age)"
         }
         $saved = $script:RECIPIENT
       } catch {
@@ -611,7 +644,7 @@ public static class HandoffCheckCleanup {
         if ($haveKeygen) {
           $y = Invoke-Age "-y `"$idFile`"" $null $kg.Path
           if ($null -ne $y -and $y.Exit -eq 0) { $rcpt = ($Utf8NoBom.GetString($y.Out) -split "`r?`n")[0].Trim() }
-          if ($rcpt -cnotmatch $RECIPIENT_RE) { $rcpt = $null; $rt = @('FAIL', 'age-keygen -y did not print a recipient for the throwaway identity') }
+          if ($null -eq $rcpt -or $null -eq (Get-RecipientType $rcpt)) { $rcpt = $null; $rt = @('FAIL', 'age-keygen -y did not print a recipient for the throwaway identity') }
         } elseif ($null -ne $saved) {
           $rcpt = $saved
         } else {
@@ -630,7 +663,7 @@ public static class HandoffCheckCleanup {
             if ($null -ne $back -and (Test-BytesEqual $back $enc.Out)) { $b64 = @('PASS', "the blob decodes and re-encodes to itself ($($enc.Out.Length) bytes)") }
             else { $b64 = @('FAIL', 'base64 does not round-trip the blob here') }
             $why = Test-AgeHeader $enc.Out
-            if (-not $why) { $hdr = @('PASS', 'exactly one X25519 stanza') } else { $hdr = @('FAIL', $why) }
+            if (-not $why) { $hdr = @('PASS', 'exactly one recipient stanza') } else { $hdr = @('FAIL', $why) }
             if ($haveKeygen) {
               $dec = Invoke-Age "-d -i `"$idFile`"" $enc.Out
               if ($null -eq $dec -or $dec.Exit -ne 0) { $rt = @('FAIL', 'age could not decrypt what it had just encrypted') }
@@ -647,6 +680,7 @@ public static class HandoffCheckCleanup {
       }
 
       Write-Check $probe 'recipient' $probeMsg
+      if ($probe -ceq 'PASS' -and $script:RECIPIENT_TYPE -ceq 'classic') { Write-Check 'INFO' 'key type' $CLASSIC_NOTE }
     } finally {
       if ($null -ne $tmp) { try { [IO.Directory]::Delete($tmp, $true) } catch { } }
     }
@@ -663,6 +697,10 @@ public static class HandoffCheckCleanup {
     [Console]::Error.WriteLine("key file: $kf")
     Write-Output "recipient: $RECIPIENT"
     Exit-Handoff 0
+  }
+  # A classic key still works; the move is the agent's, so this only says so.
+  if ($RECIPIENT_TYPE -ceq 'classic') {
+    [Console]::Error.WriteLine("handoff.ps1: note: $kf is a classic age key. Your agent can make a post-quantum key: see ROTATION.md")
   }
 
   function Stop-TooBig([string]$size) {

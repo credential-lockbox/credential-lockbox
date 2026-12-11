@@ -1,7 +1,7 @@
 #!/bin/bash
 # handoff.sh — securely pass a secret to your AI agent's machine.
 #
-# The plaintext never enters the chat: it is encrypted with age (X25519) on
+# The plaintext never enters the chat: it is encrypted with age (to a classic or post-quantum key) on
 # THIS machine and only the ciphertext is pasted in. The matching private
 # key (an age identity) lives in a locked-down file on the agent's machine
 # and never enters chat.
@@ -56,19 +56,68 @@ unset SECRET_JSON blob raw
 ulimit -c 0 2>/dev/null || true
 
 # Kept equal to consume.py's MAX_KEY_FILE and agent-setup.sh's MAX_KEY_BYTES
-# (a recipient file is 63 bytes; the same bound keeps the three alike):
+# (a recipient file is 63 bytes, or 1,960 for a post-quantum key; the same
+# bound keeps the three alike):
 MAX_KEY_BYTES=16384
 # NAME's length cap: keeps handoff-NAME.age far under any file system's 255-byte name limit.
 MAX_NAME=64
 # The largest payload, in bytes, handed to age. Twin of consume.py's
 # MAX_BLOB_FILE (65536 characters); a change to one changes both:
 #   a blob is at most MAX_BLOB_FILE / 4 * 3 = 49152 bytes (base64: 3 bytes in 4 characters)
-#   Go age's blob = 168 (version line, X25519 stanza, MAC) + 32 (payload nonce 16
-#     + tag 16) + payload
+#   Go age's blob = header + 32 (payload nonce 16 + tag 16) + payload, where the
+#     header (version line, recipient stanza, MAC) is 168 bytes for a classic
+#     (X25519) recipient and 1627 for a post-quantum one: the larger counts
 #   margin for one rage grease stanza (about 200 bytes at most) = 256
-#   MAX_PAYLOAD = 49152 - 168 - 32 - 256 = 48696
+#   MAX_PAYLOAD = 49152 - 1627 - 32 - 256 = 47237
 # run-test.sh checks this arithmetic against consume.py and a real blob.
-MAX_PAYLOAD=48696
+MAX_PAYLOAD=47237
+
+# The age key types accepted: the allowlist (DESIGN.md, Key types), kept
+# equal to consume.py's KEY_TYPES (and agent-setup.sh's and handoff.ps1's).
+# Constants only: nothing here ever comes from the environment, a file or a
+# store, and a type not listed (age1tag1..., a plugin) is refused. One row
+# per type: name, recipient prefix and length, identity prefix and length,
+# stanza type. After each prefix come only characters of the bech32
+# alphabet, lowercase in a recipient and uppercase in an identity (listed,
+# not a range, so no locale changes them). MAX_KEY_BYTES above stays a
+# ceiling of its own. (A length test, not a {1952} repeat: macOS's regex
+# library repeats at most 255 times.)
+KEY_TYPES='classic age1 62 AGE-SECRET-KEY-1 74 X25519
+post-quantum age1pq1 1959 AGE-SECRET-KEY-PQ-1 77 mlkem768x25519'
+BECH32_LOWER=qpzry9x8gf2tvdw0s3jn54khce6mua7l
+BECH32_UPPER=QPZRY9X8GF2TVDW0S3JN54KHCE6MUA7L
+RECIPIENT_TYPE=
+# --check-setup's note for a classic recipient.
+CLASSIC_NOTE="a classic age key: it works, and your agent can make a post-quantum key (ROTATION.md)"
+
+# Prints the KEY_TYPES name of TEXT as a recipient or an identity line, or
+# fails if it is neither of a listed type. Its argument only. agent-setup.sh
+# has the same function; run-test.sh checks that the two agree.
+key_type() {  # recipient|identity TEXT
+  local kind=$1 text=$2 row prefix len alpha body IFS
+  # One row at a time, split on blanks (no here-document: bash before 5.1
+  # backs one with a temporary file).
+  IFS=$'\n'
+  for row in $KEY_TYPES; do
+    IFS=' '
+    # shellcheck disable=SC2086 # the row's words, from the constants above
+    set -- $row
+    IFS=$'\n'
+    if [ "$kind" = recipient ]; then
+      prefix=$2 len=$3 alpha=$BECH32_LOWER
+    else
+      prefix=$4 len=$5 alpha=$BECH32_UPPER
+    fi
+    case "$text" in "$prefix"*) ;; *) continue ;; esac
+    [ "${#text}" -eq "$len" ] || continue
+    body=${text#"$prefix"}
+    case "$body" in ''|*[!"$alpha"]*) continue ;; esac
+    printf '%s\n' "$1"
+    return 0
+  done
+  return 1
+}
+
 
 # A path in a message, quoted as the shell would (printf %q), in C: a name with
 # a newline or other control character can't pass for a line of output, and
@@ -199,10 +248,13 @@ cs_out() {  # STATUS NAME DETAIL
   [ "$1" != FAIL ] || cs_failed=1
 }
 # consume.py's check_age_header, as an awk routine: a binary age file for
-# exactly one X25519 recipient (other stanzas only "*-grease"). Prints the
-# reason and nothing else when the file is refused; prints nothing when it's fine.
+# exactly one recipient of a KEY_TYPES type (other stanzas only "*-grease").
+# Prints the reason and nothing else when the file is refused; prints nothing
+# when it's fine.
 cs_header() {  # FILE
-  LC_ALL=C awk '
+  local stanzas
+  stanzas=" $(printf '%s\n' "$KEY_TYPES" | LC_ALL=C awk '{ printf "%s ", $6 }')"
+  LC_ALL=C awk -v stanzas="$stanzas" '
     function bad(m) { print m; stop = 1; exit }
     NR == 1 {
       if ($0 == "-----BEGIN AGE ENCRYPTED FILE-----") bad("armored (ASCII) age text, not the binary format")
@@ -215,19 +267,19 @@ cs_header() {  # FILE
       kind = substr($0, 4)
       i = index(kind, " ")
       if (i) kind = substr(kind, 1, i - 1)
-      if (kind == "X25519") x++
-      else if (substr(kind, length(kind) - 6) != "-grease") bad("a recipient kind other than X25519")
+      if (index(stanzas, " " kind " ")) x++
+      else if (substr(kind, length(kind) - 6) != "-grease") bad("a recipient kind other than classic (X25519) or post-quantum")
       next
     }
     !in_stanza { bad("the header is malformed") }
     END {
       if (stop) exit
       if (!done) print "the header has no end line"
-      else if (x != 1) print "expected exactly one X25519 stanza, found " (x + 0)
+      else if (x != 1) print "expected exactly one recipient stanza, found " (x + 0)
     }' "$1"
 }
 check_setup() {
-  local p v rc blob rcpt="" rt="" hdr="" b64="" payload re jq_re have_age=0 have_keygen=0 have_jq=0
+  local p v rc blob rcpt="" rt="" hdr="" b64="" payload jq_re have_age=0 have_keygen=0 have_jq=0
   local probe_rc=1 probe_info=0 probe_msg="" probe_rcpt=""
   set +e
   cs_out PASS bash "$BASH_VERSION"
@@ -314,10 +366,9 @@ check_setup() {
   # handoff.sh does, decrypt with age -d -i. Without it: encrypt to the saved
   # recipient, and check the blob only.
   if [ "$have_age" = 1 ]; then
-    re='^age1[qpzry9x8gf2tvdw0s3jn54khce6mua7l]{58}$'
     if [ "$have_keygen" = 1 ]; then
       rcpt=$(env -i PATH="${PATH-}" age-keygen -y "$cs_tmp/id.txt" </dev/null 2>/dev/null)
-      [[ "$rcpt" =~ $re ]] || { rcpt=""; rt="FAIL|age-keygen -y did not print a recipient for the throwaway identity"; }
+      key_type recipient "$rcpt" >/dev/null || { rcpt=""; rt="FAIL|age-keygen -y did not print a recipient for the throwaway identity"; }
     elif [ "$probe_rc" = 0 ] && [ -n "$probe_rcpt" ]; then
       rcpt=$probe_rcpt
     else
@@ -342,7 +393,7 @@ check_setup() {
           b64="FAIL|this base64 cannot decode the blob"
         fi
         v=$(cs_header "$cs_tmp/blob.bin")
-        if [ -z "$v" ]; then hdr="PASS|exactly one X25519 stanza"; else hdr="FAIL|$v"; fi
+        if [ -z "$v" ]; then hdr="PASS|exactly one recipient stanza"; else hdr="FAIL|$v"; fi
         if [ "$have_keygen" = 1 ]; then
           printf '%s' "$payload" >"$cs_tmp/expected"
           if env -i PATH="${PATH-}" age -d -i "$cs_tmp/id.txt" <"$cs_tmp/blob.bin" >"$cs_tmp/decrypted" 2>/dev/null; then
@@ -366,9 +417,10 @@ check_setup() {
 
   # The recipient file, if it's saved.
   if [ "$probe_rc" = 0 ] && [ "$have_age" = 0 ]; then
-    cs_out INFO recipient "$(qp "$keyfile") has the shape of an age X25519 recipient; its checksum is not checked (no age)"
+    cs_out INFO recipient "$(qp "$keyfile") has the shape of a $(key_type recipient "$probe_rcpt") age recipient; its checksum is not checked (no age)"
   elif [ "$probe_rc" = 0 ]; then
-    cs_out PASS recipient "$(qp "$keyfile") is a valid age X25519 recipient"
+    cs_out PASS recipient "$(qp "$keyfile") is a valid $(key_type recipient "$probe_rcpt") age recipient"
+    [ "$(key_type recipient "$probe_rcpt")" != classic ] || cs_out INFO "key type" "$CLASSIC_NOTE"
   elif [ "$probe_info" = 1 ]; then
     cs_out INFO recipient "$probe_msg"
   else
@@ -546,25 +598,30 @@ load_recipient() {
   case "$RECIPIENT" in
     ''|*$'\n'*) no_key "$(qp "$keyfile") must hold exactly one age recipient line (age1...), as agent-setup.sh prints it$extra" ;;
   esac
-  # An X25519 recipient exactly: HRP age, separator 1, then 58 lowercase
-  # characters of the bech32 alphabet, 62 in all. That refuses age1pq1... and
-  # age1tag1... and every plugin recipient, which also begin age1.
-  recipient_re='^age1[qpzry9x8gf2tvdw0s3jn54khce6mua7l]{58}$'
-  [[ "$RECIPIENT" =~ $recipient_re ]] \
-    || no_key "$(qp "$keyfile") is not an age X25519 recipient (age1 and 58 more lowercase characters), as agent-setup.sh prints it$extra"
+  # A recipient of a KEY_TYPES type exactly: classic (age1 and 58 more
+  # lowercase characters, 62 in all) or post-quantum (age1pq1..., 1959). That
+  # refuses age1tag1... and every plugin recipient, which also begin age1.
+  RECIPIENT_TYPE=$(key_type recipient "$RECIPIENT") \
+    || no_key "$(qp "$keyfile") is not an age recipient of a type handoff.sh accepts (classic: age1 and 58 more lowercase characters; post-quantum: age1pq1 and 1952 more), as agent-setup.sh prints it$extra"
 }
 [ "$mode" != check-setup ] || check_setup
 load_recipient
 # The bech32 checksum: age itself rejects a recipient that fails it. Asked
 # now, on nothing, so a mistyped file is refused before the secret is typed.
-env -i PATH="${PATH-}" age -r "$RECIPIENT" </dev/null >/dev/null 2>&1 \
-  || no_key "$(qp "$keyfile") is not a valid age recipient: age $age_version did not accept it. Check the file for a typo and copy it again from the agent, or check that age itself runs (age --version)"
+if ! env -i PATH="${PATH-}" age -r "$RECIPIENT" </dev/null >/dev/null 2>&1; then
+  # age before 1.3.0 knows no post-quantum recipient at all.
+  [ "$RECIPIENT_TYPE" != post-quantum ] \
+    || no_key "$(qp "$keyfile") holds a post-quantum recipient, and age $age_version did not accept it: post-quantum keys need age 1.3.0 or newer (README.md, Installing age). If this age is that new, check the file for a typo and copy it again from the agent"
+  no_key "$(qp "$keyfile") is not a valid age recipient: age $age_version did not accept it. Check the file for a typo and copy it again from the agent, or check that age itself runs (age --version)"
+fi
 
 if [ "$mode" = fingerprint ]; then
   echo "key file: $(qp "$keyfile")" >&2
   echo "recipient: $RECIPIENT"
   exit 0
 fi
+# A classic key still works; the move is the agent's, so this only says so.
+[ "$RECIPIENT_TYPE" != classic ] || echo "handoff.sh: note: $(qp "$keyfile") is a classic age key. Your agent can make a post-quantum key: see ROTATION.md" >&2
 
 # --- read the secret --------------------------------------------------
 # Single-line `read` is unsafe here: pasting multi-line JSON would leave the

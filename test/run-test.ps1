@@ -278,10 +278,14 @@ $shKnown = [regex]::Match($sh, "(?m)^KNOWN_FIELDS='([a-z_ ]+)'$")
 $psKnown = [regex]::Match($ps, "(?m)^[ ]*\`$KNOWN_FIELDS = '([a-z_ ]+)'$")
 if (-not $shKnown.Success -or -not $psKnown.Success) { Fail 'test setup: KNOWN_FIELDS not found in handoff.sh or handoff.ps1' }
 if ($shKnown.Groups[1].Value -cne $psKnown.Groups[1].Value) { Fail 'KNOWN_FIELDS differs between handoff.sh and handoff.ps1' }
-$shRe = [regex]::Match($sh, "(?m)^[ ]*recipient_re='\^(age1\[[a-z0-9]+\]\{58\})\$'")
-$psRe = [regex]::Match($ps, "(?m)^[ ]*\`$RECIPIENT_RE = '\^(age1\[[a-z0-9]+\]\{58\})\\z'")
-if (-not $shRe.Success -or -not $psRe.Success) { Fail 'test setup: the recipient rule not found in handoff.sh or handoff.ps1' }
-if ($shRe.Groups[1].Value -ne $psRe.Groups[1].Value) { Fail 'the recipient rule differs between handoff.sh and handoff.ps1' }
+# The key-type table: the same rows in both (run-test.sh checks all four scripts).
+$shKt = [regex]::Match($sh, "(?ms)^KEY_TYPES='(.*?)'$")
+$psKt = [regex]::Match($ps, '(?ms)^[ ]*\$KEY_TYPES = @\((.*?)^[ ]*\)$')
+if (-not $shKt.Success -or -not $psKt.Success) { Fail 'test setup: KEY_TYPES not found in handoff.sh or handoff.ps1' }
+$shRows = @($shKt.Groups[1].Value -split "`n" | ForEach-Object { ($_.Trim() -split ' +') -join ' ' })
+$psRows = @([regex]::Matches($psKt.Groups[1].Value, '@\(([^)]*)\)') | ForEach-Object {
+  (@([regex]::Matches($_.Groups[1].Value, "'([^']*)'|(\d+)") | ForEach-Object { if ($_.Groups[1].Success) { $_.Groups[1].Value } else { $_.Groups[2].Value } })) -join ' ' })
+if (($shRows -join '|') -cne ($psRows -join '|')) { Fail "KEY_TYPES differs between handoff.sh ($($shRows -join '|')) and handoff.ps1 ($($psRows -join '|'))" }
 # A backstop only: with no recipient file there's no ciphertext (5b below).
 if ($ps -cmatch 'age1[qpzry9x8gf2tvdw0s3jn54khce6mua7l]{58}') { Fail 'handoff.ps1 embeds a recipient' }
 Say 'ok'
@@ -319,6 +323,17 @@ $blob = Assert-Blob '3a' $r
 Assert-True ($r.Err.Contains("recipient: $Rcpt (from $(Join-Path (Join-Path $S 'hd') 'handoff-muse.age'))")) 'handoff.ps1 printed no recipient'
 $expText = [IO.File]::ReadAllText($Expected)
 Save-Interop 'expected' $blob $expText $Utf8.GetBytes($expText.TrimEnd("`r", "`n"))
+# A classic recipient works, with one note that the agent can move to a
+# post-quantum key.
+$classicNote = 'is a classic age key. Your agent can make a post-quantum key: see ROTATION.md'
+Assert-True (([regex]::Matches($r.Err, [regex]::Escape($classicNote))).Count -eq 1) "handoff.ps1's note for a classic recipient is missing or repeated: $($r.Err)"
+# The post-quantum recipient (handoff-test-pq.age): no note; check-interop.py
+# opens expected-pq with the post-quantum dummy identity.
+$hdpq = Install-Handoff (Join-Path $S 'hdpq') (Join-Path $Here 'handoff-test-pq.age')
+$r = Invoke-Handoff -Script $hdpq -Pipe $Expected
+$blobPq = Assert-Blob '3a, post-quantum recipient' $r
+Assert-True (-not $r.Err.Contains('classic age key')) "handoff.ps1 gave a post-quantum recipient the classic-key note: $($r.Err)"
+Save-Interop 'expected-pq' $blobPq $expText $Utf8.GetBytes($expText.TrimEnd("`r", "`n"))
 Say 'ok'
 
 # --- 5b: the recipient file -------------------------------------------------------
@@ -708,7 +723,8 @@ Assert-Refusal 'two leading U+FEFF, piped' 1 'a second byte-order mark' $r
 # A payload with only known fields gets no note.
 $r = Invoke-Handoff -Script $hk -Pipe $PayFile
 [void](Assert-Blob 'a payload with only known fields' $r)
-Assert-True (-not $r.Err.Contains('note:')) "a payload with only known fields got a note: $($r.Err)"
+# (The recipient's classic-key note isn't about the payload.)
+Assert-True (-not (($r.Err -split "`r?`n") | Where-Object { $_.Contains('note:') -and -not $_.Contains('is a classic age key') })) "a payload with only known fields got a note: $($r.Err)"
 # The note never prints the payload's text (handoff.sh's twin check).
 $swapFile = Join-Path $S 'swap.json'
 foreach ($pw in @('P@ssw0rd', 'Passw0rd!', 'Password1', 'passw0rd')) {
@@ -724,11 +740,11 @@ Say 'ok (the unknown-field note prints no payload text: four common passwords ty
 $spaces = Join-Path $S 'spaces.json'
 [IO.File]::WriteAllBytes($spaces, [Text.Encoding]::ASCII.GetBytes(' ' * 4000000))
 $t0 = [DateTime]::UtcNow
-Assert-Refusal '-File of 4 MB of spaces' 1 'the most handoff.ps1 sends is 48696 bytes' (Invoke-Handoff -Script $hk -ArgText "-File $(Q $spaces)")
-Assert-Refusal 'stdin of 4 MB of spaces' 1 'the most handoff.ps1 sends is 48696 bytes' (Invoke-Handoff -Script $hk -Stdin ([IO.File]::ReadAllBytes($spaces)))
-Assert-Refusal 'a pipeline of 4 MB of spaces' 1 'the most handoff.ps1 sends is 48696 bytes' (Invoke-Handoff -Script $hk -Pipe $spaces)
+Assert-Refusal '-File of 4 MB of spaces' 1 'the most handoff.ps1 sends is 47237 bytes' (Invoke-Handoff -Script $hk -ArgText "-File $(Q $spaces)")
+Assert-Refusal 'stdin of 4 MB of spaces' 1 'the most handoff.ps1 sends is 47237 bytes' (Invoke-Handoff -Script $hk -Stdin ([IO.File]::ReadAllBytes($spaces)))
+Assert-Refusal 'a pipeline of 4 MB of spaces' 1 'the most handoff.ps1 sends is 47237 bytes' (Invoke-Handoff -Script $hk -Pipe $spaces)
 if (-not $OnWindows -and (Test-Path -LiteralPath '/dev/zero')) {
-  Assert-Refusal '-File /dev/zero' 1 'the most handoff.ps1 sends is 48696 bytes' (Invoke-Handoff -Script $hk -ArgText "-File '/dev/zero'")
+  Assert-Refusal '-File /dev/zero' 1 'the most handoff.ps1 sends is 47237 bytes' (Invoke-Handoff -Script $hk -ArgText "-File '/dev/zero'")
 }
 Assert-True (([DateTime]::UtcNow - $t0).TotalSeconds -lt 120) "the bounded reads took $(([DateTime]::UtcNow - $t0).TotalSeconds) s"
 Remove-Item -LiteralPath $spaces
@@ -746,7 +762,7 @@ Assert-True ((Get-Item -LiteralPath $u16).Length -gt $ReadCap) 'test setup: the 
 [void](Assert-Blob 'a 30,000-character UTF-16 payload with a byte-order mark (stdin)' (Invoke-Handoff -Script $hk -Stdin ([IO.File]::ReadAllBytes($u16))))
 # And past twice the cap, it's refused on size.
 [IO.File]::WriteAllText($u16, '{"svc":"example","password":"mk-Zq9' + ('a' * 60000) + '"}', (New-Object System.Text.UnicodeEncoding $false, $true))
-Assert-Refusal 'a 60,000-character UTF-16 payload' 1 'the most handoff.ps1 sends is 48696 bytes' (Invoke-Handoff -Script $hk -ArgText "-File $(Q $u16)")
+Assert-Refusal 'a 60,000-character UTF-16 payload' 1 'the most handoff.ps1 sends is 47237 bytes' (Invoke-Handoff -Script $hk -ArgText "-File $(Q $u16)")
 Remove-Item -LiteralPath $u16
 
 # Run in the caller's own session (& .\handoff.ps1 in-process), handoff.ps1
@@ -1002,9 +1018,20 @@ function Run-Check([string]$script, [string]$argText, [hashtable]$extra = @{}) {
 
 $lines = Assert-Checks '-CheckSetup' 0 (Run-Check $h8 '-CheckSetup')
 foreach ($n in @('powershell', 'age', 'age-keygen', 'round trip', 'header', 'base64', 'recipient')) { Assert-Has '-CheckSetup' $lines "PASS ${n}: " }
-Assert-HasNot '-CheckSetup' $lines '(FAIL|INFO) '
-Assert-True ($lines.Count -eq 7) "-CheckSetup: not seven lines: $($lines -join ' | ')"
-Say 'ok (-CheckSetup)'
+# handoff-test.age is a classic recipient: seven PASS lines and the note.
+Assert-HasNot '-CheckSetup' $lines 'FAIL '
+Assert-Has '-CheckSetup' $lines 'PASS recipient: .* is a valid classic age recipient'
+Assert-Has '-CheckSetup' $lines 'INFO key type: '
+Assert-True (@($lines | Where-Object { $_ -cmatch '\AINFO ' }).Count -eq 1) "-CheckSetup: an INFO line other than the key type: $($lines -join ' | ')"
+Assert-True ($lines.Count -eq 8) "-CheckSetup: not eight lines: $($lines -join ' | ')"
+# A post-quantum recipient: seven PASS lines, no note.
+$h8pq = Install-Handoff (Join-Path $S 'c8pq') (Join-Path $Here 'handoff-test-pq.age')
+$lines = Assert-Checks '-CheckSetup, post-quantum recipient' 0 (Run-Check $h8pq '-CheckSetup')
+foreach ($n in @('powershell', 'age', 'age-keygen', 'round trip', 'header', 'base64', 'recipient')) { Assert-Has '-CheckSetup, post-quantum' $lines "PASS ${n}: " }
+Assert-HasNot '-CheckSetup, post-quantum' $lines '(FAIL|INFO) '
+Assert-Has '-CheckSetup, post-quantum' $lines 'PASS recipient: .* is a valid post-quantum age recipient'
+Assert-True ($lines.Count -eq 7) "-CheckSetup, post-quantum recipient: not seven lines: $($lines -join ' | ')"
+Say 'ok (-CheckSetup, classic and post-quantum recipients)'
 
 # Usage errors.
 Assert-Refusal '-CheckSetup with a FILE' 2 '-CheckSetup takes no FILE' (Invoke-Handoff -Script $h8 -ArgText '-CheckSetup x.json')
@@ -1215,13 +1242,17 @@ function Test-Vector([string]$name, [string]$file, [bool]$accepted) {
   if ($accepted) { Assert-Has $name $lines 'PASS header: '; Assert-Has $name $lines 'PASS base64: ' }
   else { Assert-Has $name $lines 'FAIL header: ' }
 }
-foreach ($v in @('scrypt', 'two-x25519', 'grease-only', 'plugin-stanza', 'pq-stanza', 'ssh-stanza', 'unknown-stanza', 'armored-b64')) {
+foreach ($v in @('scrypt', 'two-x25519', 'grease-only', 'plugin-stanza', 'ssh-stanza', 'unknown-stanza', 'armored-b64')) {
   $f = Join-Path $vec "$v.bin"
   [IO.File]::WriteAllBytes($f, [Convert]::FromBase64String(([IO.File]::ReadAllText((Join-Path (Join-Path $Here 'vectors') "$v.txt"))).Trim()))
   Test-Vector $v $f $false
 }
 Test-Vector 'armored-raw' (Join-Path (Join-Path $Here 'vectors') 'armored-raw.txt') $false
-foreach ($v in @('blob-age', 'blob-age-rage')) {
+# A post-quantum stanza is a listed type: its header passes.
+$f = Join-Path $vec 'pq-stanza.bin'
+[IO.File]::WriteAllBytes($f, [Convert]::FromBase64String(([IO.File]::ReadAllText((Join-Path (Join-Path $Here 'vectors') 'pq-stanza.txt'))).Trim()))
+Test-Vector 'pq-stanza' $f $true
+foreach ($v in @('blob-age', 'blob-age-rage', 'blob-age-pq')) {
   $f = Join-Path $vec "$v.bin"
   [IO.File]::WriteAllBytes($f, [Convert]::FromBase64String(([IO.File]::ReadAllText((Join-Path $Here "$v.txt"))).Trim()))
   Test-Vector $v $f $true

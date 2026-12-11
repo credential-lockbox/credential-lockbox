@@ -108,7 +108,7 @@ so a typo'd payload can't silently launch a tool with no credentials.
 its identity only from the bytes this helper checked, on a pipe of its
 own (`-i /dev/fd/N`), never from the key's path: never `-p`, never `-j`,
 never a passphrase or a plugin. A blob is opened only if its header names exactly one
-X25519 recipient.
+recipient, classic (X25519) or post-quantum (mlkem768x25519).
 
 The injected values live in the command's environment for the life of
 the command and are inherited by its children — and the target command
@@ -145,11 +145,35 @@ BLOB_ENV = "HANDOFF_BLOB"
 LABEL_ENV = "HANDOFF_LABEL"  # set in the command's environment: the nesting marker
 KEY_DIR_ENV = "HANDOFF_KEY_DIR"  # agent-setup.sh's, for making a key; refused here alone
 RSA_BLOB_BYTES_010 = 256  # a 0.1.0 (RSA-2048) blob decodes to exactly this: only for the hint
-MAX_KEY_FILE = 16384    # bytes; an age identity file is about 190
-# An age secret key: bech32, upper case, "AGE-SECRET-KEY-" + "1" + 52 data
-# characters + a 6-character checksum.
-AGE_SECRET_RE = re.compile(r"AGE-SECRET-KEY-1[QPZRY9X8GF2TVDW0S3JN54KHCE6MUA7L]{58}")
-AGE_RECIPIENT_RE = re.compile(r"age1[qpzry9x8gf2tvdw0s3jn54khce6mua7l]{58}")
+MAX_KEY_FILE = 16384    # bytes; an age identity file is about 190 (classic) or 2,100 (post-quantum)
+# The age key types this helper accepts: the allowlist (DESIGN.md, Key types),
+# kept equal to agent-setup.sh's, handoff.sh's and handoff.ps1's KEY_TYPES.
+# Constants only: nothing here ever comes from the environment, a file or a
+# store, and a type not listed (age1tag1..., a plugin) is refused. Per type:
+# name, recipient prefix and length, identity prefix and length, and the
+# stanza type its age files carry. After each prefix come only characters of
+# the bech32 alphabet: lowercase in a recipient, uppercase in an identity.
+# MAX_KEY_FILE above stays a ceiling of its own, whatever a row says.
+KEY_TYPES = (
+    ("classic", "age1", 62, "AGE-SECRET-KEY-1", 74, "X25519"),
+    ("post-quantum", "age1pq1", 1959, "AGE-SECRET-KEY-PQ-1", 77, "mlkem768x25519"),
+)
+BECH32 = "qpzry9x8gf2tvdw0s3jn54khce6mua7l"
+RECIPIENT_STANZAS = tuple(t[5].encode("ascii") for t in KEY_TYPES)
+
+
+def key_type(text: str, kind: str) -> "str | None":
+    """The KEY_TYPES name of text as a recipient (kind "recipient") or an
+    identity line (kind "identity"), or None if it is neither of a listed type."""
+    for name, r_prefix, r_len, i_prefix, i_len, _stanza in KEY_TYPES:
+        prefix, length, alphabet = ((r_prefix, r_len, BECH32) if kind == "recipient"
+                                    else (i_prefix, i_len, BECH32.upper()))
+        if (len(text) == length and text.startswith(prefix)
+                and all(ch in alphabet for ch in text[len(prefix):])):
+            return name
+    return None
+
+
 AGE_MAGIC = b"age-encryption.org/v1\n"
 AGE_ARMOR_BEGIN = b"-----BEGIN AGE ENCRYPTED FILE-----"
 # Characters of base64, whitespace dropped. Measured 2026-11-17: every store
@@ -324,12 +348,14 @@ def check_age() -> str:
 
 
 def check_age_header(raw: bytes) -> None:
-    """Refuse anything but a binary age file for exactly one X25519 recipient.
+    """Refuse anything but a binary age file for exactly one recipient of a
+    KEY_TYPES type.
 
     Parses the text header up to its "---" MAC line before any decryption,
     so a header that asks `age` for a passphrase, a plugin or an SSH key
-    never reaches it. A stanza is accepted only if its type is X25519 or
-    ends in "-grease". Messages never include stanza contents.
+    never reaches it. A stanza is accepted only if its type is a KEY_TYPES
+    stanza (X25519, mlkem768x25519) or ends in "-grease". Messages never
+    include stanza contents.
     """
     if raw.startswith(AGE_ARMOR_BEGIN):
         raise fail(armored_message())
@@ -338,7 +364,7 @@ def check_age_header(raw: bytes) -> None:
         if len(raw) == RSA_BLOB_BYTES_010:
             hint = " (0.2.0 uses age: a 0.1.0 install sets up again)"
         raise fail("not an age blob" + hint)
-    x25519 = 0
+    recipients = 0
     in_stanza = False
     done = False
     for line in raw[len(AGE_MAGIC):MAX_BLOB_BYTES].split(b"\n"):
@@ -348,17 +374,17 @@ def check_age_header(raw: bytes) -> None:
         if line.startswith(b"-> "):
             in_stanza = True
             kind = line[3:].split(b" ", 1)[0]
-            if kind == b"X25519":
-                x25519 += 1
+            if kind in RECIPIENT_STANZAS:
+                recipients += 1
             elif not kind.endswith(b"-grease"):
                 raise fail("age blob of a kind this helper doesn't open: "
-                           "only X25519 recipients are supported")
+                           "only classic (X25519) and post-quantum recipients are supported")
         elif not in_stanza:
             raise fail("not an age blob: the header is malformed")
     if not done:
         raise fail("not an age blob: the header has no end line")
-    if x25519 != 1:
-        raise fail("age blob needs exactly one X25519 recipient")
+    if recipients != 1:
+        raise fail("age blob needs exactly one recipient")
 
 
 def armored_message() -> str:
@@ -497,8 +523,8 @@ def check_key(privkey: str) -> str:
 def load_key(privkey: str) -> "tuple[str, bytes]":
     """Refuse a key file that isn't an owner-only age identity.
 
-    Exactly one AGE-SECRET-KEY-1 line (comment and blank lines aside), no
-    plugin or post-quantum identity, and nothing else. Returns the identity's
+    Exactly one identity line of a KEY_TYPES type (comment and blank lines
+    aside), no plugin identity, and nothing else. Returns the identity's
     recipient (`age-keygen -y`), which names the key whatever the file's
     comments say, and the bytes checked, which are what age is given
     (age_decrypt): age never opens the key's path itself. Nothing in a
@@ -518,6 +544,7 @@ def load_key(privkey: str) -> "tuple[str, bytes]":
     if text is None:
         raise fail(not_identity)
     secrets = 0
+    id_type = None
     recipient = False
     # Lines split on \n alone, as age and agent-setup.sh split them:
     # splitlines() would also break on \f, \v and U+2028 (issue #43 item 18).
@@ -528,12 +555,10 @@ def load_key(privkey: str) -> "tuple[str, bytes]":
         if line.startswith("AGE-PLUGIN-"):
             raise fail(f"the identity at {privkey!a} holds a plugin identity; "
                        "only a plain age identity is supported")
-        if line.startswith("AGE-SECRET-KEY-PQ-1"):
-            raise fail(f"the identity at {privkey!a} is a post-quantum identity; "
-                       "only a plain age identity is supported")
-        if AGE_SECRET_RE.fullmatch(line):
+        if key_type(line, "identity"):
             secrets += 1
-        elif AGE_RECIPIENT_RE.fullmatch(line):
+            id_type = key_type(line, "identity")
+        elif key_type(line, "recipient"):
             recipient = True
         else:
             raise fail(not_identity)
@@ -557,8 +582,12 @@ def load_key(privkey: str) -> "tuple[str, bytes]":
     except OSError as e:
         raise age_cannot_run("age-keygen", e) from None
     out = proc.stdout.decode("utf-8", "replace").strip()
-    if proc.returncode != 0 or not AGE_RECIPIENT_RE.fullmatch(out):
-        # age-keygen's own text is not shown.
+    if proc.returncode != 0 or not key_type(out, "recipient"):
+        # age-keygen's own text is not shown. An age-keygen before 1.3.0
+        # doesn't know a post-quantum identity: say so.
+        if id_type == "post-quantum":
+            raise fail(f"cannot load the age identity at {privkey!a}: it is a post-quantum key, "
+                       "and post-quantum keys need age 1.3.0 or newer (README.md, Installing age)")
         raise fail(f"cannot load the age identity at {privkey!a}")
     return out, data
 
@@ -917,11 +946,19 @@ def rewrap(plaintext: bytes, current: str) -> str:
     """
     recipient, identity = load_key(current)
     blob = age_encrypt(plaintext, recipient)
+    encoded = base64.b64encode(blob).decode("ascii")
+    # A post-quantum header is about 1.5 KB longer than a classic one, so a
+    # payload near the old limit can grow past the blob cap: refused, with the
+    # old blob kept, rather than written where consume.py would refuse it.
+    if len(encoded) > MAX_BLOB_FILE:
+        raise fail(f"the new blob would be {len(encoded)} characters, over {MAX_BLOB_FILE}: "
+                   "the payload is too big for this key. Keep the old blob, and have "
+                   "the credentials sent again with handoff.sh")
     back = age_decrypt(blob, identity)
     if back is None or back != plaintext:
         raise fail("the new blob doesn't open with the current key to the same "
                    "payload; keep the old blob, and report this")
-    return base64.b64encode(blob).decode("ascii")
+    return encoded
 
 
 def check_payload(payload: dict, label: str, env_map: dict) -> dict:
