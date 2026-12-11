@@ -46,7 +46,7 @@ Each row is for something the user says to you in a direct conversational turn.
 
 | The user says | Do this |
 | --- | --- |
-| "Set up the Credential Lockbox" | `SETUP.md` "Steps", from step 1. At step 3, ask for the user's setup check result; at step 4, wait until the user confirms the recipient; run step 5's dummy round-trip before any real credential. |
+| "Set up the Credential Lockbox" | `SETUP.md` "Steps", from step 1. At step 3, ask for the user's setup check result; at step 4, wait until the user confirms the fingerprint; run step 5's dummy round-trip before any real credential. |
 | "I need to give you a credential for X" | `SETUP.md` step 6: choose the label first and give it to the user exactly, for the payload's `svc`, and tell them which fields the payload carries. A PEM key or other large, multi-line secret goes in `private_key` (with `app_id` and `installation_id` for a GitHub App), built from the key file with `jq --rawfile` or `ConvertTo-Json`, as README "Payloads" shows. If no handoff is set up yet, set it up first. |
 | Pastes a ciphertext (one line of base64) | During setup, the step-5 dummy goes to step 5 (`--check` on a file; it isn't stored). Otherwise stage it as `SETUP.md` step 6 says: the separation check, the store, one probe. One made in the app first gets item 7's `listSaved` check (`SETUP.md`, "The app as the user's side"). During a rotation or a compromise response, also follow `ROTATION.md`'s "Staging during a rotation". |
 | Offers to paste a plaintext password, token or key | Decline, and point them at their handoff script, `handoff.sh` or `handoff.ps1`, or at the app if it's their side (the hard rules). |

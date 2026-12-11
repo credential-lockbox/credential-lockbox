@@ -93,8 +93,9 @@ CLASSIC_NOTE="a classic age key: it works, and an agent with age 1.4.0 or newer 
 # A key's fingerprint, for a person to compare where a whole recipient line
 # (1959 characters for a post-quantum one) is too long to: the first 16 bytes
 # of SHA-256 of the recipient line, as 8 groups of 4 hex digits (DESIGN.md,
-# "Key types"; the app shows the same). sha256sum, else shasum (macOS); with
-# neither working, a line that can't match the other side's, never a guess.
+# "Key types"; the app is to show the same). sha256sum, else shasum (macOS);
+# with neither working, a line naming this side, which can't match the
+# agent's line, so a comparison fails rather than passes.
 fingerprint_of() {  # RECIPIENT
   local h
   h=$(printf '%s' "$1" | sha256sum 2>/dev/null) || h=
@@ -104,7 +105,7 @@ fingerprint_of() {  # RECIPIENT
   if [[ "$h" =~ ^[0-9a-f]{64}[[:space:]] ]]; then
     echo "${h:0:4} ${h:4:4} ${h:8:4} ${h:12:4} ${h:16:4} ${h:20:4} ${h:24:4} ${h:28:4}"
   else
-    echo "unavailable (no working sha256sum or shasum here): compare the whole recipient line"
+    echo "unavailable on your side (no working sha256sum or shasum): compare the whole recipient line, by searching for it, not by eye"
   fi
 }
 
@@ -864,7 +865,8 @@ fi
 # base64 programs add).
 blob=$(printf '%s' "$SECRET_JSON" | env -i PATH="${PATH-}" age -r "$RECIPIENT" 2>/dev/null | base64 | tr -d '\n') \
   || { echo "handoff.sh: age failed to encrypt (age $age_version), aborting" >&2; exit 1; }
-echo "recipient: $RECIPIENT (from $(qp "$keyfile"))  <- compare with the recipient" >&2
+echo "recipient: $RECIPIENT (from $(qp "$keyfile"))" >&2
+echo "fingerprint: $(fingerprint_of "$RECIPIENT")  <- compare with the fingerprint" >&2
 echo "   your agent reports for its key before trusting this output" >&2
 echo "--- paste everything below into chat with $to (recipient file $(qp "$keyfile")) ---" >&2
 printf '%s\n' "$blob"

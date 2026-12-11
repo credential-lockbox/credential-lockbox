@@ -115,8 +115,9 @@ BECH32_UPPER=QPZRY9X8GF2TVDW0S3JN54KHCE6MUA7L
 # A key's fingerprint, for a person to compare where a whole recipient line
 # (1959 characters for a post-quantum one) is too long to: the first 16 bytes
 # of SHA-256 of the recipient line, as 8 groups of 4 hex digits (DESIGN.md,
-# "Key types"; the app shows the same). sha256sum, else shasum (macOS); with
-# neither working, a line that can't match the other side's, never a guess.
+# "Key types"; the app is to show the same). sha256sum, else shasum (macOS);
+# with neither working, a line naming this side, which can't match the user
+# side's line, so a comparison fails rather than passes.
 fingerprint_of() {  # RECIPIENT
   local h
   h=$(printf '%s' "$1" | sha256sum 2>/dev/null) || h=
@@ -126,7 +127,7 @@ fingerprint_of() {  # RECIPIENT
   if [[ "$h" =~ ^[0-9a-f]{64}[[:space:]] ]]; then
     echo "${h:0:4} ${h:4:4} ${h:8:4} ${h:12:4} ${h:16:4} ${h:20:4} ${h:24:4} ${h:28:4}"
   else
-    echo "unavailable (no working sha256sum or shasum here): compare the whole recipient line"
+    echo "unavailable on the agent's side (no working sha256sum or shasum): compare the whole recipient line, by searching for it, not by eye"
   fi
 }
 
@@ -1227,7 +1228,7 @@ case "$mode" in
       rotate_save_text "$new_rcpt"
       exit 0
     fi
-    echo "report this recipient and its fingerprint to the human; they compare the fingerprint with handoff.sh --fingerprint's"
+    echo "report this recipient and its fingerprint to the human; they compare the fingerprint with the one handoff.sh --fingerprint (handoff.ps1 -Fingerprint) prints"
     echo
     echo "the user replaces their old recipient file with this one:"
     show_recipient "$new_rcpt"
@@ -1476,7 +1477,7 @@ echo "identity written to $(shown "$PRIV") (mode 600) — never copy it off this
 echo
 echo "recipient: $RCPT"
 echo "fingerprint: $(fingerprint_of "$RCPT")"
-echo "report this recipient and its fingerprint to the human; they compare the fingerprint with handoff.sh --fingerprint's"
+echo "report this recipient and its fingerprint to the human; they compare the fingerprint with the one handoff.sh --fingerprint (handoff.ps1 -Fingerprint) prints"
 echo
 show_recipient "$RCPT"
 echo

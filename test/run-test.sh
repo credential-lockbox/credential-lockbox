@@ -433,7 +433,8 @@ if section 3a; then
 echo "== 3a. reference encrypt (handoff.sh) writes a blob =="
 install_handoff handoff-test.age "$S/hd/handoff.sh"
 bash "$S/hd/handoff.sh" < expected.json >"$S/blob-3a.txt" 2>"$S/err"
-grep -qF "recipient: $(cat handoff-test.age) (from $S/hd/handoff-muse.age)" "$S/err" || fail "handoff.sh printed no recipient"
+grep -qxF "recipient: $(cat handoff-test.age) (from $S/hd/handoff-muse.age)" "$S/err" || fail "handoff.sh printed no recipient"
+grep -qxF "fingerprint: $FP_CLASSIC  <- compare with the fingerprint" "$S/err" || fail "handoff.sh's encrypt run printed no fingerprint: $(cat "$S/err")"
 no_dummy_in "$S/blob-3a.txt" "$S/err"
 echo "ok"
 fi
@@ -624,8 +625,14 @@ if command -v shasum >/dev/null 2>&1; then
   [ "$got" = "$want" ] || fail "--fingerprint with no working sha256sum (shasum's turn): $got"
 fi
 got=$(PATH="$S/fp-none:$PATH" bash ../agent-setup.sh --fingerprint 2>"$S/err")
-[ "$got" = "$(printf 'recipient: %s\nfingerprint: unavailable (no working sha256sum or shasum here): compare the whole recipient line' "$(cat handoff-test.age)")" ] \
+[ "$got" = "$(printf 'recipient: %s\nfingerprint: unavailable on the agent'"'"'s side (no working sha256sum or shasum): compare the whole recipient line, by searching for it, not by eye' "$(cat handoff-test.age)")" ] \
   || fail "--fingerprint with no hash tool: $got"
+# A tool that exits 0 but prints no hash counts as not working.
+mkdir -p "$S/fp-junk"
+printf '#!/bin/sh\necho junk\n' >"$S/fp-junk/sha256sum"; cp "$S/fp-junk/sha256sum" "$S/fp-junk/shasum"
+chmod 755 "$S/fp-junk/sha256sum" "$S/fp-junk/shasum"
+got=$(PATH="$S/fp-junk:$PATH" bash ../agent-setup.sh --fingerprint 2>"$S/err")
+case "$got" in *"fingerprint: unavailable on the agent's side"*) ;; *) fail "--fingerprint took a hash tool's junk output: $got" ;; esac
 echo "ok (--fingerprint prints the key's fingerprint, by sha256sum or shasum, or says it can't)"
 got=$(env -u HANDOFF_PRIVKEY bash ../agent-setup.sh --fingerprint "$TMPKEY" 2>/dev/null)
 [ "$got" = "$want" ] || fail "agent-setup.sh --fingerprint KEY gave $got"
@@ -844,6 +851,7 @@ from_key=$(HANDOFF_PRIVKEY="$ID" bash ../agent-setup.sh --fingerprint 2>/dev/nul
 got=$(HANDOFF_PRIVKEY="$TMPKEY" bash ../agent-setup.sh --public-key 2>"$S/err")
 grep -qxF "key file: $TMPKEY" "$S/err" || fail "--public-key didn't name the key file"
 [ "$(printf '%s\n' "$got" | sed -n 's/^recipient: //p')" = "$(cat handoff-test.age)" ] || fail "--public-key printed another recipient"
+[ "$(printf '%s\n' "$got" | sed -n 's/^fingerprint: //p')" = "$FP_CLASSIC" ] || fail "--public-key printed no fingerprint, or another: $got"
 printf '%s\n' "$got" | grep -qxF "$(cat handoff-test.age)" || fail "--public-key printed no bare recipient line"
 printf '%s\n' "$got" | grep -qxF "save it as handoff-<name>.age beside handoff.sh" || fail "--public-key didn't say where to save it"
 ! grep -q 'AGE-SECRET-KEY' <<<"$got" || fail "--public-key printed a secret-key line"
@@ -2034,7 +2042,7 @@ if command -v shasum >/dev/null 2>&1; then
   [ "$(PATH="$S/fp-nosum5:$PATH" bash "$K/handoff.sh" --to other --fingerprint 2>/dev/null)" = "$want" ] \
     || fail "handoff.sh --fingerprint with no working sha256sum (shasum's turn)"
 fi
-[ "$(PATH="$S/fp-none5:$PATH" bash "$K/handoff.sh" --to other --fingerprint 2>/dev/null)" = "$(printf 'recipient: %s\nfingerprint: unavailable (no working sha256sum or shasum here): compare the whole recipient line' "$(cat handoff-test.age)")" ] \
+[ "$(PATH="$S/fp-none5:$PATH" bash "$K/handoff.sh" --to other --fingerprint 2>/dev/null)" = "$(printf 'recipient: %s\nfingerprint: unavailable on your side (no working sha256sum or shasum): compare the whole recipient line, by searching for it, not by eye' "$(cat handoff-test.age)")" ] \
   || fail "handoff.sh --fingerprint with no hash tool"
 if [ "$AGE_PQ" = 1 ]; then
   cp handoff-test-pq.age "$K/handoff-pq.age"
@@ -2833,6 +2841,7 @@ new_rcpt=$("$AGE_KEYGEN" -y "$KEY")
 ! compgen -G "$R/.handoff-*" >/dev/null || fail "--rotate left a temporary file or directory"
 [ "$("$AGE_KEYGEN" -y "$KEY.previous")" = "$old_rcpt" ] || fail "k.txt.previous is not the old key"
 [ "$(sed -n 's/^new recipient: //p' "$R/rot-out")" = "$new_rcpt" ] || fail "--rotate printed another recipient than the new key's: $(cat "$R/rot-out")"
+[ "$(sed -n 's/^new fingerprint: //p' "$R/rot-out")" = "$(fp "$new_rcpt")" ] || fail "--rotate printed no fingerprint for the new key, or another: $(cat "$R/rot-out")"
 grep -qxF "$new_rcpt" "$R/rot-out" || fail "--rotate printed no bare recipient line to save"
 grep -qxF "new key written to $KEY (mode 600); the old key is now $KEY.previous" "$R/rot-out" || fail "--rotate didn't say where the keys are: $(cat "$R/rot-out")"
 ! grep -q 'AGE-SECRET-KEY' "$R/rot-out" "$R/rot-err" || fail "--rotate printed a secret-key line"
@@ -2845,6 +2854,7 @@ if ! grep -qF "a rotation is under way" "$R/err" || ! grep -qF "nothing rotated"
   fail "--rotate during a rotation didn't say so"
 fi
 grep -qxF "current (new) recipient: $new_rcpt" "$R/out" || fail "--rotate during a rotation didn't show the new key's recipient"
+grep -qxF "current (new) fingerprint: $(fp "$new_rcpt")" "$R/out" || fail "--rotate during a rotation didn't show the new key's fingerprint"
 grep -qxF "$new_rcpt" "$R/out" || fail "--rotate during a rotation didn't show the recipient to save"
 [ "$(rk bash ../agent-setup.sh --fingerprint 2>/dev/null)" = "$(fp_out "$new_rcpt")" ] || fail "a refused --rotate changed the key"
 [ "$("$AGE_KEYGEN" -y "$KEY.previous")" = "$old_rcpt" ] || fail "a refused --rotate changed the previous key"

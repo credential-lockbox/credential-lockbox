@@ -131,7 +131,8 @@ begin {
   # A key's fingerprint, for a person to compare where a whole recipient line
   # (1959 characters for a post-quantum one) is too long to: the first 16 bytes
   # of SHA-256 of the recipient line, as 8 groups of 4 hex digits (DESIGN.md,
-  # "Key types"; handoff.sh, agent-setup.sh and the app show the same).
+  # "Key types"; handoff.sh and agent-setup.sh print the same, and the app is
+  # to show it).
   function Get-Fingerprint([string]$Text) {
     $sha = [Security.Cryptography.SHA256]::Create()
     try { $h = $sha.ComputeHash([Text.Encoding]::ASCII.GetBytes($Text)) } finally { $sha.Dispose() }
@@ -1082,7 +1083,8 @@ end {
   [Array]::Clear($bytes, 0, $bytes.Length)
   if ($null -eq $enc -or $enc.Exit -ne 0 -or $enc.Out.Length -eq 0) { Stop-Run "age failed to encrypt (age $AgeVersion), aborting" }
   $blob = [Convert]::ToBase64String($enc.Out)
-  [Console]::Error.WriteLine("recipient: $RECIPIENT (from $kf)  <- compare with the recipient")
+  [Console]::Error.WriteLine("recipient: $RECIPIENT (from $kf)")
+  [Console]::Error.WriteLine("fingerprint: $(Get-Fingerprint $RECIPIENT)  <- compare with the fingerprint")
   [Console]::Error.WriteLine('   your agent reports for its key before trusting this output')
   [Console]::Error.WriteLine("--- paste everything below into chat with $To (recipient file $kf) ---")
   Write-Output $blob

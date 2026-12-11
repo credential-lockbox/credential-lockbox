@@ -380,6 +380,7 @@ Say 'ok (-To and -Fingerprint)'
 $r = Invoke-Handoff -Script $hk -ArgText "-To other -File $(Q $Expected)"
 [void](Assert-Blob '-To other -File' $r)
 Assert-True ($r.Err.Contains("recipient: $Rcpt (from $(Join-Path $K 'handoff-other.age'))")) "the encrypt run didn't name its recipient file"
+Assert-True ($r.Err -split "`r?`n" -ccontains "fingerprint: $FpClassic  <- compare with the fingerprint") "the encrypt run printed no fingerprint: $($r.Err)"
 Assert-True ($r.Err.Contains("--- paste everything below into chat with other (recipient file $(Join-Path $K 'handoff-other.age')) ---")) "the paste banner didn't name the recipient"
 Assert-True ($r.Err.Contains('--- end ---')) 'no end banner'
 # -File is positional too.
