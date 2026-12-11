@@ -129,7 +129,7 @@ begin {
   }
   $RECIPIENT_TYPE = $null
   # -CheckSetup's note for a classic recipient.
-  $CLASSIC_NOTE = 'a classic age key: it works, and your agent can make a post-quantum key (ROTATION.md)'
+  $CLASSIC_NOTE = 'a classic age key: it works, and an agent with age 1.4.0 or newer makes a post-quantum key when it rotates (ROTATION.md)'
 
   $EndKey = 'Ctrl-D'
   if ($OnWindows) { $EndKey = 'Ctrl-Z' }
@@ -700,7 +700,7 @@ public static class HandoffCheckCleanup {
   }
   # A classic key still works; the move is the agent's, so this only says so.
   if ($RECIPIENT_TYPE -ceq 'classic') {
-    [Console]::Error.WriteLine("handoff.ps1: note: $kf is a classic age key. Your agent can make a post-quantum key: see ROTATION.md")
+    [Console]::Error.WriteLine("handoff.ps1: note: $kf is a classic age key. An agent with age 1.4.0 or newer makes a post-quantum key when it rotates: see ROTATION.md")
   }
 
   function Stop-TooBig([string]$size) {

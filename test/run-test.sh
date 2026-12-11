@@ -507,7 +507,7 @@ big=$(pad "$max_payload")
 bash "$S/hd/handoff.sh" <<<"$big" >"$S/blob-max" 2>"$S/err" || { cat "$S/err" >&2; fail "handoff.sh refused a $max_payload-byte payload"; }
 # A classic recipient works, with one note that the agent can move to a
 # post-quantum key.
-[ "$(grep -c "is a classic age key. Your agent can make a post-quantum key: see ROTATION.md" "$S/err")" = 1 ] \
+[ "$(grep -c "is a classic age key. An agent with age 1.4.0 or newer makes a post-quantum key when it rotates: see ROTATION.md" "$S/err")" = 1 ] \
   || { cat "$S/err" >&2; fail "handoff.sh's note for a classic recipient is missing or repeated"; }
 # What Go age makes for that payload is 168 + 32 bytes over it, which leaves
 # the margin to MAX_BLOB_FILE's decoded size for rage's grease stanza.
@@ -1881,6 +1881,16 @@ expect_refusal "a plugin identity line" 1 "plugin identity" \
 { cat "$TMPKEY"; grep '^AGE-SECRET-KEY-PQ-1' test-dummy-identity-pq.txt; } >"$S/id-pq.txt"; chmod 600 "$S/id-pq.txt"
 expect_refusal "a classic and a post-quantum identity line together" 1 "holds 2 secret keys" \
   env HANDOFF_PRIVKEY="$S/id-pq.txt" python3 ../consume.py --label example --check --blob-file blob-age.txt
+# The shape alone refuses a line of the right length with a character that
+# isn't bech32 (B), or in lower case, before age-keygen runs: both scripts.
+for bad in "AGE-SECRET-KEY-1$(printf 'B%.0s' $(seq 58))" "AGE-SECRET-KEY-1$(printf 'q%.0s' $(seq 58))" \
+           "AGE-SECRET-KEY-PQ-1$(printf 'B%.0s' $(seq 58))"; do
+  printf '%s\n' "$bad" >"$S/id-shape.txt"; chmod 600 "$S/id-shape.txt"
+  expect_refusal "an identity line of the wrong alphabet (consume.py)" 1 "is not an age identity file" \
+    env HANDOFF_PRIVKEY="$S/id-shape.txt" python3 ../consume.py --label example --check --blob-file blob-age.txt
+  expect_refusal "an identity line of the wrong alphabet (agent-setup.sh)" 1 "is not an age identity file" \
+    bash ../agent-setup.sh --fingerprint "$S/id-shape.txt"
+done
 cp "$RSAKEY" "$S/id-rsa.txt"
 expect_refusal "an RSA PEM at the identity path" 1 "an RSA key from 0.1.0; 0.2.0 uses age: a 0.1.0 install sets up again" \
   env HANDOFF_PRIVKEY="$S/id-rsa.txt" python3 ../consume.py --label example --check --blob-file blob-age.txt
@@ -4716,6 +4726,26 @@ mkdir "$S/tmpname/.handoff-lock"
 expect_refusal "the lock message's rmdir" 1 "rmdir '$(cd "$S/tmpname" && pwd -P)/.handoff-lock'" \
   env HANDOFF_PRIVKEY="$S/tmpname/.handoff-new.txt" bash ../agent-setup.sh --rotate
 rmdir "$S/tmpname/.handoff-lock"
+# A rotation from a classic key to a post-quantum one: a payload sent under
+# the old 48,696-byte limit fits a classic blob but not a post-quantum one,
+# so --rewrap refuses it and leaves the blob file as it was (a blob over
+# MAX_BLOB_FILE would be refused by consume.py: the credential lost).
+pqr="$S/pq-rewrap"; mkdir -p "$pqr/keys" "$pqr/store"; chmod 700 "$pqr/keys"
+cp "$TMPKEY" "$pqr/keys/k.txt.previous"; cp test-dummy-identity-pq.txt "$pqr/keys/k.txt"
+chmod 600 "$pqr/keys/k.txt" "$pqr/keys/k.txt.previous"
+big=$(python3 -c 'print("{\"svc\":\"example\",\"password\":\"" + "x" * 48560 + "\"}", end="")')
+[ "${#big}" -gt 47500 ] && [ "${#big}" -le 48696 ] || fail "test setup: the old-limit payload is ${#big} bytes"
+printf '%s' "$big" | "$AGE" -r "$(cat handoff-test.age)" | base64 | tr -d '\n' >"$pqr/store/b.txt"
+chmod 600 "$pqr/store/b.txt"; cp -p "$pqr/store/b.txt" "$pqr/before.txt"
+if [ "$AGE_PQ" = 1 ]; then
+  expect_refusal "--rewrap to a post-quantum key of a payload over its limit" 1 "the payload is too big for this key (a post-quantum blob carries at most 47237 bytes)" \
+    env HANDOFF_PRIVKEY="$pqr/keys/k.txt" python3 ../consume.py --label example --rewrap --blob-file "$pqr/store/b.txt"
+else
+  expect_refusal "--rewrap to a post-quantum key, age before 1.3.0" 1 "post-quantum keys need age 1.3.0 or newer" \
+    env HANDOFF_PRIVKEY="$pqr/keys/k.txt" python3 ../consume.py --label example --rewrap --blob-file "$pqr/store/b.txt"
+fi
+cmp -s "$pqr/store/b.txt" "$pqr/before.txt" || fail "a refused --rewrap changed the blob file"
+[ "$(ls -A "$pqr/store")" = b.txt ] || fail "a refused --rewrap left a file beside the blob: $(ls -A "$pqr/store")"
 echo "ok"
 fi
 

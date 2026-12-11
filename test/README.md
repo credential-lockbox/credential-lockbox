@@ -2,7 +2,7 @@
 
 Known-answer vectors for the Credential Lockbox reference protocol (`age` with one recipient, classic X25519 or post-quantum ML-KEM-768 + X25519, the binary age format, single-line base64).
 
-**The identities here are published throwaways.** `test-dummy-identity.txt` and `test-dummy-identity-pq.txt` protect nothing and must never be used for a real credential. Its presence in the repo is the point: anyone can check an implementation against these vectors.
+**The identities here are published throwaways.** `test-dummy-identity.txt` and `test-dummy-identity-pq.txt` protect nothing and must never be used for a real credential. Their presence in the repo is the point: anyone can check an implementation against these vectors.
 
 ## Files
 

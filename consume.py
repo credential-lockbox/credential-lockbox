@@ -952,8 +952,9 @@ def rewrap(plaintext: bytes, current: str) -> str:
     # old blob kept, rather than written where consume.py would refuse it.
     if len(encoded) > MAX_BLOB_FILE:
         raise fail(f"the new blob would be {len(encoded)} characters, over {MAX_BLOB_FILE}: "
-                   "the payload is too big for this key. Keep the old blob, and have "
-                   "the credentials sent again with handoff.sh")
+                   "the payload is too big for this key (a post-quantum blob carries at "
+                   "most 47237 bytes). Keep the old key and blob, or have a shorter "
+                   "payload sent with handoff.sh")
     back = age_decrypt(blob, identity)
     if back is None or back != plaintext:
         raise fail("the new blob doesn't open with the current key to the same "

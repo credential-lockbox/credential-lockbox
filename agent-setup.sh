@@ -740,7 +740,7 @@ cs_out() {  # STATUS NAME DETAIL
   [ "$1" != FAIL ] || cs_failed=1
 }
 check_setup() {
-  local p v rc blob rcpt have_age=0 have_keygen=0 have_py=0 here consume
+  local p v rc blob rcpt have_age=0 have_keygen=0 have_py=0 here consume krcpt ktype
   local payload rt="" hdr="" b64="" want k kmsg kc same got wl who pw pwn kd lockd
   set +e
   # The traps first, so no signal can fall between the folder and its cleanup

@@ -325,7 +325,7 @@ $expText = [IO.File]::ReadAllText($Expected)
 Save-Interop 'expected' $blob $expText $Utf8.GetBytes($expText.TrimEnd("`r", "`n"))
 # A classic recipient works, with one note that the agent can move to a
 # post-quantum key.
-$classicNote = 'is a classic age key. Your agent can make a post-quantum key: see ROTATION.md'
+$classicNote = 'is a classic age key. An agent with age 1.4.0 or newer makes a post-quantum key when it rotates: see ROTATION.md'
 Assert-True (([regex]::Matches($r.Err, [regex]::Escape($classicNote))).Count -eq 1) "handoff.ps1's note for a classic recipient is missing or repeated: $($r.Err)"
 # The post-quantum recipient (handoff-test-pq.age): no note; check-interop.py
 # opens expected-pq with the post-quantum dummy identity.
@@ -1143,7 +1143,13 @@ public static class AgeStub {
     }
     StringBuilder sb = new StringBuilder();
     foreach (string a in args) { if (sb.Length > 0) sb.Append(' '); sb.Append(Quote(a)); }
-    if (mode == "two" && !version && !decrypt) sb.Append(" -r ").Append(arg);
+    // arg is "CLASSIC PQ": the second recipient is of the first one's type
+    // (age 1.4.0 won't mix a classic and a post-quantum recipient).
+    if (mode == "two" && !version && !decrypt) {
+      string[] two = arg.Split(' ');
+      bool pq = args.Length > 1 && args[1].Length > 62;
+      sb.Append(" -r ").Append(pq ? two[1] : two[0]);
+    }
     ProcessStartInfo psi = new ProcessStartInfo(real, sb.ToString());
     psi.UseShellExecute = false;
     psi.RedirectStandardInput = true;
@@ -1191,7 +1197,9 @@ rm -f "$f"
   two = @'
 #!/bin/sh
 case "$1" in --version|-d) exec '@REAL@' "$@" ;; esac
-exec '@REAL@' "$@" -r @ARG@
+rr='@ARG@'; classic=${rr%% *}; pq=${rr#* }
+if [ ${#2} -gt 62 ]; then r2=$pq; else r2=$classic; fi
+exec '@REAL@' "$@" -r "$r2"
 '@
   differ = @'
 #!/bin/sh
@@ -1219,7 +1227,8 @@ Set-Stub8 'flip'
 $lines = Assert-Checks $stubNames[0] 1 (Run-Check $h8 '-CheckSetup' @{ PATH = $stub8Path })
 Assert-Has 'flip' $lines 'FAIL round trip: .*could not decrypt'
 Say "ok ($($stubNames[0]))"
-Set-Stub8 'two' $Rcpt
+# The second recipient is of the first one's type (age 1.4.0 won't mix them).
+Set-Stub8 'two' ($Rcpt + ' ' + ([IO.File]::ReadAllText((Join-Path $Here 'handoff-test-pq.age'))).Trim())
 $lines = Assert-Checks $stubNames[1] 1 (Run-Check $h8 '-CheckSetup' @{ PATH = $stub8Path })
 Assert-Has 'second stanza' $lines 'FAIL header: '
 Assert-Has 'second stanza' $lines 'PASS round trip: '

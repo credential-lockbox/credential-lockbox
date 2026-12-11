@@ -88,7 +88,7 @@ BECH32_LOWER=qpzry9x8gf2tvdw0s3jn54khce6mua7l
 BECH32_UPPER=QPZRY9X8GF2TVDW0S3JN54KHCE6MUA7L
 RECIPIENT_TYPE=
 # --check-setup's note for a classic recipient.
-CLASSIC_NOTE="a classic age key: it works, and your agent can make a post-quantum key (ROTATION.md)"
+CLASSIC_NOTE="a classic age key: it works, and an agent with age 1.4.0 or newer makes a post-quantum key when it rotates (ROTATION.md)"
 
 # Prints the KEY_TYPES name of TEXT as a recipient or an identity line, or
 # fails if it is neither of a listed type. Its argument only. agent-setup.sh
@@ -621,7 +621,7 @@ if [ "$mode" = fingerprint ]; then
   exit 0
 fi
 # A classic key still works; the move is the agent's, so this only says so.
-[ "$RECIPIENT_TYPE" != classic ] || echo "handoff.sh: note: $(qp "$keyfile") is a classic age key. Your agent can make a post-quantum key: see ROTATION.md" >&2
+[ "$RECIPIENT_TYPE" != classic ] || echo "handoff.sh: note: $(qp "$keyfile") is a classic age key. An agent with age 1.4.0 or newer makes a post-quantum key when it rotates: see ROTATION.md" >&2
 
 # --- read the secret --------------------------------------------------
 # Single-line `read` is unsafe here: pasting multi-line JSON would leave the
