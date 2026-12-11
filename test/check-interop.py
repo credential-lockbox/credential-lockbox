@@ -8,7 +8,9 @@ that run-test.ps1 leaves under $RUNNER_TEMP/handoff-ps-interop/ps<major>.
 For every blob: age (the dummy identity) decrypts it to the exact payload
 bytes (when a .payload file exists) or to JSON equal to the expected JSON.
 A blob whose name ends in -pq was made for the post-quantum recipient
-(handoff-test-pq.age) and opens with the post-quantum dummy identity.
+(handoff-test-pq.age) and opens with the post-quantum dummy identity, through
+the age named by HANDOFF_INTEROP_PQ_AGE if set (post-quantum keys need age
+1.3.0 or newer; CI opens the rest with the distribution's older age).
 Three named blobs also go through consume.py:
 
   expected      --check output equals expected-check.txt
@@ -89,7 +91,8 @@ def main(dirs):
                 expect_text = (d / (name + ".expect.json")).read_text(encoding="utf-8")
                 expect = json.loads(expect_text)
                 raw = base64.b64decode(blob.read_text(encoding="ascii").strip(), validate=True)
-                rc, plain, err = run(["age", "--decrypt", "-i", str(key)], data=raw)
+                age = os.environ.get("HANDOFF_INTEROP_PQ_AGE", "age") if name.endswith("-pq") else "age"
+                rc, plain, err = run([age, "--decrypt", "-i", str(key)], data=raw)
                 if rc != 0:
                     fail("%s/%s: age: %s" % (d, name, err.decode("utf-8", "replace")))
                 payload = d / (name + ".payload")

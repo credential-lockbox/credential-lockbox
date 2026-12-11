@@ -240,6 +240,12 @@ try {
 $Rcpt = ([IO.File]::ReadAllText((Join-Path $Here 'handoff-test.age'))).Trim()
 $RcptFile = Join-Path $Here 'handoff-test.age'
 $Want = "recipient: $Rcpt"
+# Post-quantum keys need age 1.3.0 or newer; the Linux job's packaged age is
+# older. Where this age can't encrypt to one, the post-quantum checks expect
+# handoff.ps1's refusal that names 1.3.0 (never a skip).
+$RcptPq = ([IO.File]::ReadAllText((Join-Path $Here 'handoff-test-pq.age'))).Trim()
+$AgePq = ((Invoke-Proc -Exe $AgePath -Argv @('-r', $RcptPq) -Stdin ([byte[]](120))).Exit -eq 0)
+Say "age post-quantum keys: $(if ($AgePq) { 'yes' } else { 'no (the post-quantum checks expect a refusal)' })"
 $Pay = '{"svc":"example","password":"mk-Zq9"}'
 $PayFile = Join-Path $S 'pay.json'
 [IO.File]::WriteAllText($PayFile, $Pay, $Utf8)
@@ -331,9 +337,13 @@ Assert-True (([regex]::Matches($r.Err, [regex]::Escape($classicNote))).Count -eq
 # opens expected-pq with the post-quantum dummy identity.
 $hdpq = Install-Handoff (Join-Path $S 'hdpq') (Join-Path $Here 'handoff-test-pq.age')
 $r = Invoke-Handoff -Script $hdpq -Pipe $Expected
-$blobPq = Assert-Blob '3a, post-quantum recipient' $r
-Assert-True (-not $r.Err.Contains('classic age key')) "handoff.ps1 gave a post-quantum recipient the classic-key note: $($r.Err)"
-Save-Interop 'expected-pq' $blobPq $expText $Utf8.GetBytes($expText.TrimEnd("`r", "`n"))
+if ($AgePq) {
+  $blobPq = Assert-Blob '3a, post-quantum recipient' $r
+  Assert-True (-not $r.Err.Contains('classic age key')) "handoff.ps1 gave a post-quantum recipient the classic-key note: $($r.Err)"
+  Save-Interop 'expected-pq' $blobPq $expText $Utf8.GetBytes($expText.TrimEnd("`r", "`n"))
+} else {
+  Assert-Refusal '3a, post-quantum recipient, age before 1.3.0' 1 'post-quantum keys need age 1.3.0 or newer' $r
+}
 Say 'ok'
 
 # --- 5b: the recipient file -------------------------------------------------------
@@ -1026,11 +1036,18 @@ Assert-True (@($lines | Where-Object { $_ -cmatch '\AINFO ' }).Count -eq 1) "-Ch
 Assert-True ($lines.Count -eq 8) "-CheckSetup: not eight lines: $($lines -join ' | ')"
 # A post-quantum recipient: seven PASS lines, no note.
 $h8pq = Install-Handoff (Join-Path $S 'c8pq') (Join-Path $Here 'handoff-test-pq.age')
-$lines = Assert-Checks '-CheckSetup, post-quantum recipient' 0 (Run-Check $h8pq '-CheckSetup')
-foreach ($n in @('powershell', 'age', 'age-keygen', 'round trip', 'header', 'base64', 'recipient')) { Assert-Has '-CheckSetup, post-quantum' $lines "PASS ${n}: " }
-Assert-HasNot '-CheckSetup, post-quantum' $lines '(FAIL|INFO) '
-Assert-Has '-CheckSetup, post-quantum' $lines 'PASS recipient: .* is a valid post-quantum age recipient'
-Assert-True ($lines.Count -eq 7) "-CheckSetup, post-quantum recipient: not seven lines: $($lines -join ' | ')"
+if ($AgePq) {
+  $lines = Assert-Checks '-CheckSetup, post-quantum recipient' 0 (Run-Check $h8pq '-CheckSetup')
+  foreach ($n in @('powershell', 'age', 'age-keygen', 'round trip', 'header', 'base64', 'recipient')) { Assert-Has '-CheckSetup, post-quantum' $lines "PASS ${n}: " }
+  Assert-HasNot '-CheckSetup, post-quantum' $lines '(FAIL|INFO) '
+  Assert-Has '-CheckSetup, post-quantum' $lines 'PASS recipient: .* is a valid post-quantum age recipient'
+  Assert-True ($lines.Count -eq 7) "-CheckSetup, post-quantum recipient: not seven lines: $($lines -join ' | ')"
+} else {
+  # An age before 1.3.0: one FAIL, the recipient's, naming the version needed.
+  $lines = Assert-Checks '-CheckSetup, post-quantum recipient, age before 1.3.0' 1 (Run-Check $h8pq '-CheckSetup')
+  Assert-Has '-CheckSetup, post-quantum, old age' $lines 'FAIL recipient: .*post-quantum keys need age 1.3.0 or newer'
+  Assert-True (@($lines | Where-Object { $_ -cmatch '\AFAIL ' }).Count -eq 1) "-CheckSetup, post-quantum recipient, old age: not one FAIL line: $($lines -join ' | ')"
+}
 Say 'ok (-CheckSetup, classic and post-quantum recipients)'
 
 # Usage errors.
@@ -1228,7 +1245,7 @@ $lines = Assert-Checks $stubNames[0] 1 (Run-Check $h8 '-CheckSetup' @{ PATH = $s
 Assert-Has 'flip' $lines 'FAIL round trip: .*could not decrypt'
 Say "ok ($($stubNames[0]))"
 # The second recipient is of the first one's type (age 1.4.0 won't mix them).
-Set-Stub8 'two' ($Rcpt + ' ' + ([IO.File]::ReadAllText((Join-Path $Here 'handoff-test-pq.age'))).Trim())
+Set-Stub8 'two' ($Rcpt + ' ' + $RcptPq)
 $lines = Assert-Checks $stubNames[1] 1 (Run-Check $h8 '-CheckSetup' @{ PATH = $stub8Path })
 Assert-Has 'second stanza' $lines 'FAIL header: '
 Assert-Has 'second stanza' $lines 'PASS round trip: '

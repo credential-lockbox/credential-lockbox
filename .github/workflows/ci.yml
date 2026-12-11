@@ -891,6 +891,17 @@ jobs:
           sudo apt-get install -y -qq age
           age --version
           python3 --version
+      - name: Install the age release binary for the post-quantum blob (SHA-256 pinned)
+        # The distribution's age may predate post-quantum keys (age 1.3.0):
+        # check-interop.py opens the expected-pq blob with this one.
+        run: |
+          mkdir -p "$RUNNER_TEMP/age-release"
+          cd "$RUNNER_TEMP/age-release"
+          curl -fsSLO "https://github.com/FiloSottile/age/releases/download/$AGE_VERSION/age-$AGE_VERSION-linux-amd64.tar.gz"
+          echo "$AGE_LINUX_SHA256  age-$AGE_VERSION-linux-amd64.tar.gz" | sha256sum -c -
+          tar -xzf "age-$AGE_VERSION-linux-amd64.tar.gz"
+          "$PWD/age/age" --version
+          echo "HANDOFF_INTEROP_PQ_AGE=$PWD/age/age" >> "$GITHUB_ENV"
       - name: consume.py opens the Windows blobs
         run: |
           find "$RUNNER_TEMP/windows-interop" -type f | sort | head -80
