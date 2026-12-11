@@ -163,6 +163,21 @@ consume() { python3 ../consume.py "$@"; }
 # The real interpreter, for the restricted-PATH tests: `command -v python3`
 # can be a pyenv/asdf shim (#!/usr/bin/env bash) that can't run there.
 PY=$(python3 -c 'import sys; print(sys.executable)')
+# The key fingerprint, computed here apart from the scripts: the first 16
+# bytes of SHA-256 of the recipient line, as 8 groups of 4 hex digits
+# (DESIGN.md, "Key types"). Pinned for the two test recipients.
+FP_CLASSIC="7d52 3a24 149f ea25 7397 7e9a a31e 748e"
+FP_PQ="5760 cce2 017b ea09 c9ea 67d3 fa1c 26d2"
+fp() {  # RECIPIENT
+  "$PY" -I -c 'import hashlib, sys; h = hashlib.sha256(sys.argv[1].encode("ascii")).hexdigest()[:32]; print(" ".join(h[i:i + 4] for i in range(0, 32, 4)))' "$1"
+}
+[ "$(fp "$(cat handoff-test.age)")" = "$FP_CLASSIC" ] || fail "test setup: handoff-test.age's fingerprint isn't the pinned one"
+[ "$(fp "$(cat handoff-test-pq.age)")" = "$FP_PQ" ] || fail "test setup: handoff-test-pq.age's fingerprint isn't the pinned one"
+# What --fingerprint prints on stdout for a recipient: the line, then its
+# fingerprint.
+fp_out() {  # RECIPIENT
+  printf 'recipient: %s\nfingerprint: %s' "$1" "$(fp "$1")"
+}
 
 # Neither the username nor the password may appear in the given files.
 no_dummy_in() {
@@ -257,8 +272,8 @@ if [ "$AGE_PQ" = 1 ]; then
     || { cat "$S/err" >&2; fail "the post-quantum blob was refused"; }
   diff "$S/out" expected-check.txt || fail "--check output differs for the post-quantum blob"
   [ ! -s "$S/err" ] || fail "--check wrote to stderr for the post-quantum blob"
-  [ "$(bash ../agent-setup.sh --fingerprint "$S/id-pq-ka.txt" 2>/dev/null)" = "recipient: $(cat handoff-test-pq.age)" ] \
-    || fail "--fingerprint of the post-quantum identity isn't handoff-test-pq.age"
+  [ "$(bash ../agent-setup.sh --fingerprint "$S/id-pq-ka.txt" 2>/dev/null)" = "$(printf 'recipient: %s\nfingerprint: %s' "$(cat handoff-test-pq.age)" "$FP_PQ")" ] \
+    || fail "--fingerprint of the post-quantum identity isn't handoff-test-pq.age and its pinned fingerprint"
   echo "ok (the post-quantum known answer)"
 else
   expect_refusal "a post-quantum identity, age before 1.3.0" 1 "it is a post-quantum key, and post-quantum keys need age 1.3.0 or newer" \
@@ -418,7 +433,8 @@ if section 3a; then
 echo "== 3a. reference encrypt (handoff.sh) writes a blob =="
 install_handoff handoff-test.age "$S/hd/handoff.sh"
 bash "$S/hd/handoff.sh" < expected.json >"$S/blob-3a.txt" 2>"$S/err"
-grep -qF "recipient: $(cat handoff-test.age) (from $S/hd/handoff-muse.age)" "$S/err" || fail "handoff.sh printed no recipient"
+grep -qxF "recipient: $(cat handoff-test.age) (from $S/hd/handoff-muse.age)" "$S/err" || fail "handoff.sh printed no recipient"
+grep -qxF "fingerprint: $FP_CLASSIC  <- compare with the fingerprint" "$S/err" || fail "handoff.sh's encrypt run printed no fingerprint: $(cat "$S/err")"
 no_dummy_in "$S/blob-3a.txt" "$S/err"
 echo "ok"
 fi
@@ -592,12 +608,32 @@ fi
 if section 4a; then
 echo "== 4a. --fingerprint prints the dummy identity's recipient; it reads \$HANDOFF_PRIVKEY =="
 # handoff-test.age is the dummy recipient (the file the user side saves).
-want="recipient: $(cat handoff-test.age)"
+want=$(printf 'recipient: %s\nfingerprint: %s' "$(cat handoff-test.age)" "$FP_CLASSIC")
 # HANDOFF_KEY_DIR points somewhere with no key: the recipient must come from
 # $HANDOFF_PRIVKEY, the key the consume side actually uses.
 got=$(HANDOFF_KEY_DIR="$S/no-such-dir" bash ../agent-setup.sh --fingerprint 2>"$S/err")
 [ "$got" = "$want" ] || fail "agent-setup.sh --fingerprint ($got) != the dummy recipient ($want)"
 grep -qxF "key file: $TMPKEY" "$S/err" || fail "--fingerprint did not name the key file it read"
+# The fingerprint's tools: sha256sum, else shasum (macOS); with neither
+# working, a line that can't match the other side's, never a wrong value.
+mkdir -p "$S/fp-nosum" "$S/fp-none"
+printf '#!/bin/sh\nexit 1\n' >"$S/fp-nosum/sha256sum"
+cp "$S/fp-nosum/sha256sum" "$S/fp-none/sha256sum"; cp "$S/fp-nosum/sha256sum" "$S/fp-none/shasum"
+chmod 755 "$S/fp-nosum/sha256sum" "$S/fp-none/sha256sum" "$S/fp-none/shasum"
+if command -v shasum >/dev/null 2>&1; then
+  got=$(PATH="$S/fp-nosum:$PATH" bash ../agent-setup.sh --fingerprint 2>"$S/err")
+  [ "$got" = "$want" ] || fail "--fingerprint with no working sha256sum (shasum's turn): $got"
+fi
+got=$(PATH="$S/fp-none:$PATH" bash ../agent-setup.sh --fingerprint 2>"$S/err")
+[ "$got" = "$(printf 'recipient: %s\nfingerprint: unavailable on the agent'"'"'s side (no working sha256sum or shasum): compare the whole recipient line, by searching for it, not by eye' "$(cat handoff-test.age)")" ] \
+  || fail "--fingerprint with no hash tool: $got"
+# A tool that exits 0 but prints no hash counts as not working.
+mkdir -p "$S/fp-junk"
+printf '#!/bin/sh\necho junk\n' >"$S/fp-junk/sha256sum"; cp "$S/fp-junk/sha256sum" "$S/fp-junk/shasum"
+chmod 755 "$S/fp-junk/sha256sum" "$S/fp-junk/shasum"
+got=$(PATH="$S/fp-junk:$PATH" bash ../agent-setup.sh --fingerprint 2>"$S/err")
+case "$got" in *"fingerprint: unavailable on the agent's side"*) ;; *) fail "--fingerprint took a hash tool's junk output: $got" ;; esac
+echo "ok (--fingerprint prints the key's fingerprint, by sha256sum or shasum, or says it can't)"
 got=$(env -u HANDOFF_PRIVKEY bash ../agent-setup.sh --fingerprint "$TMPKEY" 2>/dev/null)
 [ "$got" = "$want" ] || fail "agent-setup.sh --fingerprint KEY gave $got"
 # With HANDOFF_PRIVKEY unset, it falls back to consume.py's default: the two
@@ -798,6 +834,7 @@ else
 fi
 echo "ok (a first setup made a $new_type key)"
 [ "$printed" = "$("$AGE_KEYGEN" -y "$ID")" ] || fail "the printed recipient isn't the identity's"
+[ "$(sed -n 's/^fingerprint: //p' "$S/setup-out")" = "$(fp "$printed")" ] || fail "setup printed no fingerprint, or another key's: $(cat "$S/setup-out")"
 printf '%s\n' "$printed" >"$S/agent-rcpt.age"   # what prep_agent leaves for the sections after this
 grep -qxF "$printed" "$S/setup-out" || fail "setup printed no bare recipient line to save"
 grep -qxF "save it as handoff-<name>.age beside handoff.sh" "$S/setup-out" || fail "setup didn't say where the recipient is saved"
@@ -807,13 +844,14 @@ secret=$(grep -E '^AGE-SECRET-KEY-(PQ-)?1' "$ID")
 ! grep -qF "$secret" "$S/setup-out" "$S/setup-err" || fail "setup printed the identity's secret"
 ! grep -q 'AGE-SECRET-KEY' "$S/setup-out" "$S/setup-err" || fail "setup printed a secret-key line"
 from_key=$(HANDOFF_PRIVKEY="$ID" bash ../agent-setup.sh --fingerprint 2>/dev/null)
-[ "$from_key" = "recipient: $printed" ] || fail "--fingerprint ($from_key) disagrees with setup ($printed)"
-[ "recipient: $printed" != "$want" ] || fail "the new identity has the dummy recipient"
+[ "$from_key" = "$(fp_out "$printed")" ] || fail "--fingerprint ($from_key) disagrees with setup ($printed)"
+[ "$printed" != "$(cat handoff-test.age)" ] || fail "the new identity has the dummy recipient"
 # --public-key shows the wrappers' key's recipient again (HANDOFF_PRIVKEY),
 # and says where to save it.
 got=$(HANDOFF_PRIVKEY="$TMPKEY" bash ../agent-setup.sh --public-key 2>"$S/err")
 grep -qxF "key file: $TMPKEY" "$S/err" || fail "--public-key didn't name the key file"
 [ "$(printf '%s\n' "$got" | sed -n 's/^recipient: //p')" = "$(cat handoff-test.age)" ] || fail "--public-key printed another recipient"
+[ "$(printf '%s\n' "$got" | sed -n 's/^fingerprint: //p')" = "$FP_CLASSIC" ] || fail "--public-key printed no fingerprint, or another: $got"
 printf '%s\n' "$got" | grep -qxF "$(cat handoff-test.age)" || fail "--public-key printed no bare recipient line"
 printf '%s\n' "$got" | grep -qxF "save it as handoff-<name>.age beside handoff.sh" || fail "--public-key didn't say where to save it"
 ! grep -q 'AGE-SECRET-KEY' <<<"$got" || fail "--public-key printed a secret-key line"
@@ -828,7 +866,7 @@ expect_refusal "--public-key with a KEY and HANDOFF_PRIVKEY" 2 "takes no KEY" \
 expect_refusal "--public-key with a missing KEY" 2 "takes no KEY" \
   bash ../agent-setup.sh --public-key "$S/no-such-key"
 got=$(bash ../agent-setup.sh --fingerprint "$TMPKEY" 2>/dev/null)
-[ "$got" = "recipient: $(cat handoff-test.age)" ] || fail "--fingerprint KEY didn't print just the recipient: $got"
+[ "$got" = "$(fp_out "$(cat handoff-test.age)")" ] || fail "--fingerprint KEY didn't print just the recipient and its fingerprint: $got"
 echo "ok (--fingerprint KEY shows a key file's recipient, with no save instructions)"
 # --rotate on a KEY named on the command line rotates, but gives the
 # recipient without save instructions, in both the fresh and the
@@ -896,7 +934,7 @@ python3 -c 'import sys; k = open(sys.argv[1], "rb").read(); n = int(sys.argv[2])
   "$TMPKEY" "$max_key" >"$S/id-max.txt"
 chmod 600 "$S/id-max.txt"
 [ "$(( $(wc -c <"$S/id-max.txt") ))" -eq "$max_key" ] || fail "test setup: id-max.txt is not $max_key bytes"
-[ "$(bash ../agent-setup.sh --fingerprint "$S/id-max.txt" 2>"$S/err")" = "recipient: $("$AGE_KEYGEN" -y "$TMPKEY")" ] \
+[ "$(bash ../agent-setup.sh --fingerprint "$S/id-max.txt" 2>"$S/err")" = "$(fp_out "$("$AGE_KEYGEN" -y "$TMPKEY")")" ] \
   || { cat "$S/err" >&2; fail "agent-setup.sh --fingerprint refused an identity file of exactly $max_key bytes"; }
 echo "ok (a $max_key-byte identity file is read)"
 printf '#\n' >>"$S/id-max.txt"
@@ -1992,6 +2030,27 @@ cp handoff-test.age "$K/handoff-other.age"
 [ "$(bash "$K/handoff.sh" --to other --fingerprint 2>"$S/err")" = "$want" ] \
   || fail "--to other didn't read handoff-other.age"
 grep -qxF "key file: $K/handoff-other.age" "$S/err" || fail "--fingerprint didn't name the file it read"
+# The recipient, then its fingerprint (pinned), as agent-setup.sh prints them;
+# by sha256sum, else shasum; with neither, a line that can't match.
+[ "$want" = "$(printf 'recipient: %s\nfingerprint: %s' "$(cat handoff-test.age)" "$FP_CLASSIC")" ] \
+  || fail "handoff.sh --fingerprint didn't print the recipient and its pinned fingerprint: $want"
+mkdir -p "$S/fp-nosum5" "$S/fp-none5"
+printf '#!/bin/sh\nexit 1\n' >"$S/fp-nosum5/sha256sum"
+cp "$S/fp-nosum5/sha256sum" "$S/fp-none5/sha256sum"; cp "$S/fp-nosum5/sha256sum" "$S/fp-none5/shasum"
+chmod 755 "$S/fp-nosum5/sha256sum" "$S/fp-none5/sha256sum" "$S/fp-none5/shasum"
+if command -v shasum >/dev/null 2>&1; then
+  [ "$(PATH="$S/fp-nosum5:$PATH" bash "$K/handoff.sh" --to other --fingerprint 2>/dev/null)" = "$want" ] \
+    || fail "handoff.sh --fingerprint with no working sha256sum (shasum's turn)"
+fi
+[ "$(PATH="$S/fp-none5:$PATH" bash "$K/handoff.sh" --to other --fingerprint 2>/dev/null)" = "$(printf 'recipient: %s\nfingerprint: unavailable on your side (no working sha256sum or shasum): compare the whole recipient line, by searching for it, not by eye' "$(cat handoff-test.age)")" ] \
+  || fail "handoff.sh --fingerprint with no hash tool"
+if [ "$AGE_PQ" = 1 ]; then
+  cp handoff-test-pq.age "$K/handoff-pq.age"
+  [ "$(bash "$K/handoff.sh" --to pq --fingerprint 2>/dev/null)" = "$(printf 'recipient: %s\nfingerprint: %s' "$(cat handoff-test-pq.age)" "$FP_PQ")" ] \
+    || fail "handoff.sh --fingerprint of the post-quantum recipient isn't its pinned fingerprint"
+  rm "$K/handoff-pq.age"
+fi
+echo "ok (handoff.sh --fingerprint prints the recipient's fingerprint)"
 expect_refusal "handoff.sh --to a recipient with no file" 1 "no recipient file for 'nobody'" \
   bash "$K/handoff.sh" --to nobody --fingerprint
 # With no --to, the recipient is muse.
@@ -2074,7 +2133,7 @@ done
 for near in handoff_muse.age handoff.muse.age HANDOFF_MUSE.age handoff-muse.age.txt handoff-muse.age.age; do
   rm -rf "$S/hn/"handoff?muse.age* "$S/hn/"handoff?Muse.age* "$S/hn/"HANDOFF?MUSE.age*
   cp handoff-test.age "$S/hn/$near"
-  expect_refusal "handoff.sh with $near beside it" 1 "but $near does. If that file is the agent's current recipient, rename it to handoff-muse.age, then compare --fingerprint" \
+  expect_refusal "handoff.sh with $near beside it" 1 "but $near does. If that file is the agent's current recipient, rename it to handoff-muse.age, then compare the fingerprint --fingerprint prints" \
     bash "$S/hn/handoff.sh" --fingerprint
 done
 rm -rf "$S/hn/"handoff?muse.age* "$S/hn/"handoff?Muse.age* "$S/hn/"HANDOFF?MUSE.age*
@@ -2094,7 +2153,7 @@ if [ -e "$S/hn/HANDOFF-MUSE.AGE" ]; then
   # opens handoff-muse.age, as run-test.ps1 expects on Windows.
   out=$(bash "$S/hn/handoff.sh" --to Muse --fingerprint 2>"$S/err") \
     || { cat "$S/err" >&2; fail "--to Muse on a case-insensitive file system was refused"; }
-  [ "$out" = "recipient: $(cat handoff-test.age)" ] || fail "--to Muse on a case-insensitive file system: $out"
+  [ "$out" = "$(fp_out "$(cat handoff-test.age)")" ] || fail "--to Muse on a case-insensitive file system: $out"
   echo "ok (--to Muse opens handoff-muse.age here: a case-insensitive file system)"
 else
   expect_refusal "handoff.sh --to Muse with handoff-muse.age beside it" 1 "but handoff-muse.age does. Names are case-sensitive: did you mean --to muse?" \
@@ -2110,7 +2169,7 @@ expect_refusal "handoff.sh --to Muse with handoff_muse.age beside it" 1 "but han
 rm -f "$S/hn/handoff_muse.age"
 # --to naming the default gets the rename to the default name, as no --to does.
 cp handoff-test.age "$S/hn/handoff_Muse.age"
-expect_refusal "handoff.sh --to muse with handoff_Muse.age beside it" 1 "but handoff_Muse.age does. If that file is the agent's current recipient, rename it to handoff-muse.age, then compare --fingerprint" \
+expect_refusal "handoff.sh --to muse with handoff_Muse.age beside it" 1 "but handoff_Muse.age does. If that file is the agent's current recipient, rename it to handoff-muse.age, then compare the fingerprint --fingerprint prints" \
   bash "$S/hn/handoff.sh" --to muse --fingerprint
 rm -f "$S/hn/handoff_Muse.age"
 # A look-alike that a UTF-8 locale folds to ASCII (U+212A KELVIN SIGN lowers
@@ -2129,7 +2188,7 @@ if [ -n "$utf8_loc" ]; then
     # look-alike is handoff-Kim.age itself there, so --to Kim opens it.
     out=$(env LC_ALL="$utf8_loc" bash "$S/hn/handoff.sh" --to Kim --fingerprint 2>"$S/err") \
       || { cat "$S/err" >&2; fail "--to Kim on a name-folding file system was refused"; }
-    [ "$out" = "recipient: $(cat handoff-test.age)" ] || fail "--to Kim on a name-folding file system: $out"
+    [ "$out" = "$(fp_out "$(cat handoff-test.age)")" ] || fail "--to Kim on a name-folding file system: $out"
     echo "ok (--to Kim opens the KELVIN SIGN name here: a file system that folds names)"
   else
     expect_refusal "handoff.sh --to Kim with a KELVIN SIGN look-alike beside it" 1 "handoff-Kim.age doesn't exist. Save the agent's recipient there" \
@@ -2221,7 +2280,7 @@ chmod 646 "$K/handoff-shared.age"
 expect_refusal "handoff.sh recipient file writable by everyone" 1 "handoff-shared.age can be changed by other accounts on this computer (-rw-r--rw-" \
   bash "$K/handoff.sh" --to shared --fingerprint
 grep -qF "in its folder, run chmod go-w handoff-shared.age" "$S/err" || fail "the writable recipient file's refusal names no fix: $(cat "$S/err")"
-grep -qF "compare --fingerprint with the recipient the agent reports" "$S/err" || fail "the writable recipient file's refusal doesn't ask for the comparison: $(cat "$S/err")"
+grep -qF "compare the fingerprint --fingerprint prints with the one the agent reports" "$S/err" || fail "the writable recipient file's refusal doesn't ask for the comparison: $(cat "$S/err")"
 expect_refusal "handoff.sh encrypting to a recipient file writable by everyone" 1 "handoff-shared.age can be changed by other accounts" \
   bash "$K/handoff.sh" --to shared <<<"$pay"
 env -i PATH="$PATH" bash "$K/handoff.sh" --to shared --check-setup >"$S/out" 2>"$S/err" && fail "--check-setup passed a recipient file writable by everyone"
@@ -2782,6 +2841,7 @@ new_rcpt=$("$AGE_KEYGEN" -y "$KEY")
 ! compgen -G "$R/.handoff-*" >/dev/null || fail "--rotate left a temporary file or directory"
 [ "$("$AGE_KEYGEN" -y "$KEY.previous")" = "$old_rcpt" ] || fail "k.txt.previous is not the old key"
 [ "$(sed -n 's/^new recipient: //p' "$R/rot-out")" = "$new_rcpt" ] || fail "--rotate printed another recipient than the new key's: $(cat "$R/rot-out")"
+[ "$(sed -n 's/^new fingerprint: //p' "$R/rot-out")" = "$(fp "$new_rcpt")" ] || fail "--rotate printed no fingerprint for the new key, or another: $(cat "$R/rot-out")"
 grep -qxF "$new_rcpt" "$R/rot-out" || fail "--rotate printed no bare recipient line to save"
 grep -qxF "new key written to $KEY (mode 600); the old key is now $KEY.previous" "$R/rot-out" || fail "--rotate didn't say where the keys are: $(cat "$R/rot-out")"
 ! grep -q 'AGE-SECRET-KEY' "$R/rot-out" "$R/rot-err" || fail "--rotate printed a secret-key line"
@@ -2794,8 +2854,9 @@ if ! grep -qF "a rotation is under way" "$R/err" || ! grep -qF "nothing rotated"
   fail "--rotate during a rotation didn't say so"
 fi
 grep -qxF "current (new) recipient: $new_rcpt" "$R/out" || fail "--rotate during a rotation didn't show the new key's recipient"
+grep -qxF "current (new) fingerprint: $(fp "$new_rcpt")" "$R/out" || fail "--rotate during a rotation didn't show the new key's fingerprint"
 grep -qxF "$new_rcpt" "$R/out" || fail "--rotate during a rotation didn't show the recipient to save"
-[ "$(rk bash ../agent-setup.sh --fingerprint 2>/dev/null)" = "recipient: $new_rcpt" ] || fail "a refused --rotate changed the key"
+[ "$(rk bash ../agent-setup.sh --fingerprint 2>/dev/null)" = "$(fp_out "$new_rcpt")" ] || fail "a refused --rotate changed the key"
 [ "$("$AGE_KEYGEN" -y "$KEY.previous")" = "$old_rcpt" ] || fail "a refused --rotate changed the previous key"
 # The identity files as they are now, to compare after the --rewrap refusals.
 mkdir -p "$S/keybefore"
@@ -3830,7 +3891,7 @@ expect_refusal "--retire --yes before an interrupted rotation finished" 1 "the r
 rk bash ../agent-setup.sh --rotate >"$R/out" 2>"$R/err" || { cat "$R/err" >&2; fail "a re-run --rotate failed"; }
 grep -qF "resuming an interrupted rotation" "$R/err" || fail "a re-run --rotate didn't say it resumed"
 [ ! "$KEY.previous" -ef "$KEY" ] || fail "a re-run --rotate didn't make a new key"
-[ "$(rk bash ../agent-setup.sh --fingerprint "$KEY.previous" 2>/dev/null)" = "recipient: $cur_rcpt" ] \
+[ "$(rk bash ../agent-setup.sh --fingerprint "$KEY.previous" 2>/dev/null)" = "$(fp_out "$cur_rcpt")" ] \
   || fail "a re-run --rotate lost the key it was rotating from"
 rk bash ../agent-setup.sh --retire --yes >/dev/null 2>&1 || fail "--retire after the resumed rotation failed"
 cur_rcpt=$("$AGE_KEYGEN" -y "$KEY")
@@ -3884,7 +3945,7 @@ cp -p "$KEY" "$KEY.previous"
 rk bash ../agent-setup.sh --rotate >"$R/out" 2>"$R/err" || { cat "$R/err" >&2; fail "--rotate with a copied .previous failed"; }
 grep -qF "resuming an interrupted rotation" "$R/err" || fail "a copied .previous holding the current key didn't resume"
 [ "$("$AGE_KEYGEN" -y "$KEY")" != "$cur_rcpt" ] || fail "a copied .previous made --rotate rotate nothing"
-[ "$(rk bash ../agent-setup.sh --fingerprint "$KEY.previous" 2>/dev/null)" = "recipient: $cur_rcpt" ] || fail "the copied .previous isn't the old key after --rotate"
+[ "$(rk bash ../agent-setup.sh --fingerprint "$KEY.previous" 2>/dev/null)" = "$(fp_out "$cur_rcpt")" ] || fail "the copied .previous isn't the old key after --rotate"
 cp -p "$KEY" "$KEY.previous"
 expect_refusal "--retire --yes with a .previous holding the current key" 1 "holds the current key: the rotation didn't finish" \
   rk bash ../agent-setup.sh --retire --yes
@@ -3963,7 +4024,7 @@ if [ "$rc" != 1 ] || ! grep -qF "another setup, --rotate or --retire is running"
   fail "the second of two --rotate runs wasn't refused at the lock: exit $rc, $(cat "$R/race-b")"
 fi
 won=$(sed -n 's/^new recipient: //p' "$R/race-a")
-[ -n "$won" ] && [ "$(rk bash ../agent-setup.sh --fingerprint 2>/dev/null)" = "recipient: $won" ] \
+[ -n "$won" ] && [ "$(rk bash ../agent-setup.sh --fingerprint 2>/dev/null)" = "$(fp_out "$won")" ] \
   || fail "the first --rotate's key isn't the current key after a refused second run"
 # --retire takes the lock too, and the lock message is only for a lock: an
 # unwritable key directory is reported as that.

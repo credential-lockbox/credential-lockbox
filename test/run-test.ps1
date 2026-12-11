@@ -239,7 +239,13 @@ try {
 
 $Rcpt = ([IO.File]::ReadAllText((Join-Path $Here 'handoff-test.age'))).Trim()
 $RcptFile = Join-Path $Here 'handoff-test.age'
-$Want = "recipient: $Rcpt"
+# -Fingerprint's stdout: the recipient, then its fingerprint (the first 16
+# bytes of SHA-256 of the line, as 8 groups of 4 hex digits; pinned, as in
+# run-test.sh and DESIGN.md "Key types"). Compared with line ends made "`n".
+$FpClassic = '7d52 3a24 149f ea25 7397 7e9a a31e 748e'
+$FpPq = '5760 cce2 017b ea09 c9ea 67d3 fa1c 26d2'
+$Want = "recipient: $Rcpt`nfingerprint: $FpClassic"
+function Out-Lines($r) { ($r.Out -replace "`r`n", "`n").TrimEnd("`n") }
 # Post-quantum keys need age 1.3.0 or newer; the Linux job's packaged age is
 # older. Where this age can't encrypt to one, the post-quantum checks expect
 # handoff.ps1's refusal that names 1.3.0 (never a skip).
@@ -340,6 +346,8 @@ $r = Invoke-Handoff -Script $hdpq -Pipe $Expected
 if ($AgePq) {
   $blobPq = Assert-Blob '3a, post-quantum recipient' $r
   Assert-True (-not $r.Err.Contains('classic age key')) "handoff.ps1 gave a post-quantum recipient the classic-key note: $($r.Err)"
+  $f = Invoke-Handoff -Script $hdpq -ArgText '-Fingerprint'
+  Assert-True ($f.Exit -eq 0 -and (Out-Lines $f) -ceq "recipient: $RcptPq`nfingerprint: $FpPq") "-Fingerprint of the post-quantum recipient isn't its pinned fingerprint: $($f.Out) $($f.Err)"
   Save-Interop 'expected-pq' $blobPq $expText $Utf8.GetBytes($expText.TrimEnd("`r", "`n"))
 } else {
   Assert-Refusal '3a, post-quantum recipient, age before 1.3.0' 1 'post-quantum keys need age 1.3.0 or newer' $r
@@ -357,13 +365,13 @@ Assert-Refusal '-Fingerprint with no recipient file' 1 "no recipient file for 'm
 # -To NAME picks handoff-NAME.age; -Fingerprint names the file it read.
 Copy-Item -LiteralPath $RcptFile -Destination (Join-Path $K 'handoff-other.age')
 $r = Invoke-Handoff -Script $hk -ArgText '-To other -Fingerprint'
-Assert-True ($r.Exit -eq 0 -and $r.Out.TrimEnd("`r", "`n") -ceq $Want) "-To other didn't read handoff-other.age: $($r.Out) $($r.Err)"
+Assert-True ($r.Exit -eq 0 -and (Out-Lines $r) -ceq $Want) "-To other didn't read handoff-other.age: $($r.Out) $($r.Err)"
 Assert-True ($r.Err -split "`r?`n" -ccontains "key file: $(Join-Path $K 'handoff-other.age')") "-Fingerprint didn't name the file it read: $($r.Err)"
 No-Noise '-Fingerprint' $r
 Assert-Refusal '-To a recipient with no file' 1 "no recipient file for 'nobody'" (Invoke-Handoff -Script $hk -ArgText '-To nobody -Fingerprint')
 Copy-Item -LiteralPath $RcptFile -Destination (Join-Path $K 'handoff-muse.age')
 $r = Invoke-Handoff -Script $hk -ArgText '-Fingerprint'
-Assert-True ($r.Out.TrimEnd("`r", "`n") -ceq $Want) "with no -To, handoff.ps1 didn't read handoff-muse.age"
+Assert-True ((Out-Lines $r) -ceq $Want) "with no -To, handoff.ps1 didn't read handoff-muse.age"
 Assert-True ($r.Err -split "`r?`n" -ccontains "key file: $(Join-Path $K 'handoff-muse.age')") 'with no -To, it did not name handoff-muse.age'
 Remove-Item -LiteralPath (Join-Path $K 'handoff-muse.age')
 Say 'ok (-To and -Fingerprint)'
@@ -371,7 +379,8 @@ Say 'ok (-To and -Fingerprint)'
 # Encrypting names the recipient file beside the recipient, and the banner names both.
 $r = Invoke-Handoff -Script $hk -ArgText "-To other -File $(Q $Expected)"
 [void](Assert-Blob '-To other -File' $r)
-Assert-True ($r.Err.Contains("$Want (from $(Join-Path $K 'handoff-other.age'))")) "the encrypt run didn't name its recipient file"
+Assert-True ($r.Err.Contains("recipient: $Rcpt (from $(Join-Path $K 'handoff-other.age'))")) "the encrypt run didn't name its recipient file"
+Assert-True ($r.Err -split "`r?`n" -ccontains "fingerprint: $FpClassic  <- compare with the fingerprint") "the encrypt run printed no fingerprint: $($r.Err)"
 Assert-True ($r.Err.Contains("--- paste everything below into chat with other (recipient file $(Join-Path $K 'handoff-other.age')) ---")) "the paste banner didn't name the recipient"
 Assert-True ($r.Err.Contains('--- end ---')) 'no end banner'
 # -File is positional too.
@@ -382,7 +391,7 @@ Say 'ok (encrypt names its recipient)'
 $name64 = 'a' * 64
 Copy-Item -LiteralPath $RcptFile -Destination (Join-Path $K "handoff-$name64.age")
 $r = Invoke-Handoff -Script $hk -ArgText "-To $name64 -Fingerprint"
-Assert-True ($r.Exit -eq 0 -and $r.Out.TrimEnd("`r", "`n") -ceq $Want) 'handoff.ps1 refused a 64-character name'
+Assert-True ($r.Exit -eq 0 -and (Out-Lines $r) -ceq $Want) 'handoff.ps1 refused a 64-character name'
 $kelvin = [string][char]0x212A   # KELVIN SIGN: matches k when case is ignored
 foreach ($c in @(@('a path', '../other', 'takes only letters, digits, _ and -'),
                  @('a backslash path', '..\other', 'takes only letters, digits, _ and -'),
@@ -427,7 +436,7 @@ foreach ($old in @('handoff-muse.age.old', 'handoff-muse.age.OLD', 'handoff-muse
 foreach ($near in @('handoff_muse.age', 'handoff.muse.age', 'HANDOFF_MUSE.age', 'handoff-muse.age.txt', 'handoff-muse.age.age')) {
   Clear-HN
   Copy-Item -LiteralPath $RcptFile -Destination (Join-Path $NearDir $near)
-  Assert-Refusal "$near beside it" 1 "but $near does. If that file is the agent's current recipient, rename it to handoff-muse.age, then compare -Fingerprint" (Invoke-Handoff -Script $hn -ArgText '-Fingerprint')
+  Assert-Refusal "$near beside it" 1 "but $near does. If that file is the agent's current recipient, rename it to handoff-muse.age, then compare the fingerprint -Fingerprint prints" (Invoke-Handoff -Script $hn -ArgText '-Fingerprint')
 }
 Clear-HN
 Copy-Item -LiteralPath $RcptFile -Destination (Join-Path $NearDir 'handoff-muse.age')
@@ -435,7 +444,7 @@ $r = Invoke-Handoff -Script $hn -ArgText '-To Muse -Fingerprint'
 $caseFs = Test-Path -LiteralPath (Join-Path $NearDir 'HANDOFF-MUSE.AGE')
 if ($caseFs) {
   # A case-insensitive file system (Windows): -To Muse opens handoff-muse.age.
-  Assert-True ($r.Exit -eq 0 -and $r.Out.TrimEnd("`r", "`n") -ceq $Want) "-To Muse on a case-insensitive file system: $($r.Err)"
+  Assert-True ($r.Exit -eq 0 -and (Out-Lines $r) -ceq $Want) "-To Muse on a case-insensitive file system: $($r.Err)"
   Say 'ok (-To Muse opens handoff-muse.age here)'
 } else {
   Assert-Refusal '-To Muse with handoff-muse.age beside it' 1 'but handoff-muse.age does. Names are case-sensitive: did you mean -To muse?' $r
@@ -448,7 +457,7 @@ Assert-Refusal '-To Muse with handoff_muse.age beside it' 1 "but handoff_muse.ag
 Clear-HN
 # -To naming the default gets the rename to the default name, as no -To does.
 Copy-Item -LiteralPath $RcptFile -Destination (Join-Path $NearDir 'handoff_Muse.age')
-Assert-Refusal '-To muse with handoff_Muse.age beside it' 1 "but handoff_Muse.age does. If that file is the agent's current recipient, rename it to handoff-muse.age, then compare -Fingerprint" (Invoke-Handoff -Script $hn -ArgText '-To muse -Fingerprint')
+Assert-Refusal '-To muse with handoff_Muse.age beside it' 1 "but handoff_Muse.age does. If that file is the agent's current recipient, rename it to handoff-muse.age, then compare the fingerprint -Fingerprint prints" (Invoke-Handoff -Script $hn -ArgText '-To muse -Fingerprint')
 Clear-HN
 # A look-alike that a case-blind match folds to ASCII (U+212A KELVIN SIGN to
 # k) isn't a near miss (issue #27 item 1).
@@ -612,7 +621,7 @@ foreach ($c in $cases) {
     [void](Assert-Blob "case $($c.name)" $r)
     Assert-True ($r.Err.Contains($c.stderr_contains)) "case $($c.name): stderr lacks `"$($c.stderr_contains)`""
     $f = Invoke-Handoff -Script $ut -ArgText "-To $(Q $c.to) -Fingerprint"
-    Assert-True ($f.Out.TrimEnd("`r", "`n") -ceq $Want) "case $($c.name): -Fingerprint shows another recipient"
+    Assert-True ((Out-Lines $f) -ceq $Want) "case $($c.name): -Fingerprint shows another recipient"
     Say "ok (accepted: $($c.name))"
   } else {
     Assert-Refusal "recipient file case $($c.name)" ([int]$c.exit) $c.stderr_contains $r
@@ -1398,7 +1407,7 @@ if ($OnWindows) {
   Assert-True ($r.Exit -ne 0 -and $r.Out.Length -eq 0 -and (Test-PolicyBlock $r)) "RemoteSigned ran a marked copy: exit $($r.Exit) $($r.Err)"
   # The same copy, unmarked, runs under RemoteSigned (so the block above is the mark's).
   $r = Invoke-Proc -Exe $PSExe -Argv @('-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'RemoteSigned', '-File', $hu, '-Fingerprint') -Cwd $un
-  Assert-True ($r.Exit -eq 0 -and $r.Out.TrimEnd("`r", "`n") -ceq $Want) "RemoteSigned refused an unmarked copy: $($r.Err)"
+  Assert-True ($r.Exit -eq 0 -and (Out-Lines $r) -ceq $Want) "RemoteSigned refused an unmarked copy: $($r.Err)"
   Say "ok ($($epCases[0]))"
 
   foreach ($h in @($hm, $hu)) {

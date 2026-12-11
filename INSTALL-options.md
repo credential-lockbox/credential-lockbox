@@ -4,7 +4,7 @@ The recommended way for each platform is in [`INSTALL-linux-macos.md`](INSTALL-l
 
 ## Phones (untested)
 
-Nothing here has been run on a phone. What should work: on Android, [Termux](https://termux.dev) with `pkg install age jq`, then `handoff.sh` as on Linux; on iOS, [iSH](https://ish.app) (an Alpine Linux shell, slow) with `apk add age bash jq`. A third-party `age` app (AgePony on iOS is one) is another way, and it is the app's code, not this folder's: it skips `handoff.sh`'s checks, so you build the payload yourself (one JSON object, a string `svc` that is exactly the label your agent gave you (in printable ASCII), string values) and compare the recipient yourself, and its output must be the binary format, base64 on one line, not armored text.
+Nothing here has been run on a phone. What should work: on Android, [Termux](https://termux.dev) with `pkg install age jq`, then `handoff.sh` as on Linux; on iOS, [iSH](https://ish.app) (an Alpine Linux shell, slow) with `apk add age bash jq`. A third-party `age` app (AgePony on iOS is one) is another way, and it is the app's code, not this folder's: it skips `handoff.sh`'s checks, so you build the payload yourself (one JSON object, a string `svc` that is exactly the label your agent gave you (in printable ASCII), string values) and compare the recipient yourself: such an app shows no fingerprint, so search for the line it encrypts to in your agent's message (the chat's find), and check it is found whole, and its output must be the binary format, base64 on one line, not armored text.
 
 Cautions specific to a phone, whichever way you run it:
 

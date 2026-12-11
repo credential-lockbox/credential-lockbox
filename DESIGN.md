@@ -84,6 +84,13 @@ a851a1986ee8b416fc197a81bec09ca5fcabb986184dfd9e8a8bb6303ab7a581  test/blob-age-
 
 `blob-age-pq.txt` is `test/expected.json` encrypted to `handoff-test-pq.age`; it opens with `test-dummy-identity-pq.txt` to the same `--check` output as the classic `blob-age.txt`.
 
+**The fingerprint.** A post-quantum recipient is 1,959 characters, too long for a person to compare by eye, so the user and the agent compare a key's fingerprint instead ([`README.md`](README.md)'s invariant 6). It is the first 16 bytes (128 bits) of the SHA-256 of the recipient line, exactly as `age-keygen -y` prints it (`age1…`, with no newline or other whitespace), written as 32 lowercase hex digits in 8 groups of 4, separated by single spaces. It is the same for either key type. `agent-setup.sh` prints it after each recipient it shows (`fingerprint: …`, and `new fingerprint: …` or `current (new) fingerprint: …` at a rotation), `handoff.sh` and `handoff.ps1` print it beside the recipient on each encrypt run, and `--fingerprint` in `agent-setup.sh`, `handoff.sh` and `handoff.ps1` prints it after the recipient line; the app is to show the same value. 128 bits is the size of the search for a different recipient with the same fingerprint (a second preimage), which is out of reach, and short enough to read aloud. The bash scripts use `sha256sum`, else `shasum -a 256` (macOS); where neither works, the line says the fingerprint is unavailable and names the side (`fingerprint: unavailable on the agent's side …` from `agent-setup.sh`, `… on your side …` from `handoff.sh`), so it can't match the other side's line, even one that is unavailable too, and a comparison stops rather than passes. The test recipients' fingerprints, which the suites check:
+
+```
+7d52 3a24 149f ea25 7397 7e9a a31e 748e  test/handoff-test.age
+5760 cce2 017b ea09 c9ea 67d3 fa1c 26d2  test/handoff-test-pq.age
+```
+
 ## What CI tests
 
 What CI runs on every change, on GitHub's hosted runners:
