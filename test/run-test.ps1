@@ -1095,8 +1095,8 @@ Assert-HasNot 'no age' $lines 'FAIL recipient'
 # path. Run from inside a home folder whose path holds the user name.
 $D8 = Join-Path (Join-Path $S 'home') 'tester'
 $hd8 = Install-Handoff (Join-Path $D8 'lockbox') $RcptFile
-function Diag-Env([string]$homeDir, [hashtable]$extra = @{}) {
-  $e = @{ HOME = $homeDir; USERPROFILE = $homeDir; USER = 'tester'; USERNAME = 'tester' }
+function Diag-Env([string]$homeDir, [hashtable]$extra = @{}, [string]$user = 'tester') {
+  $e = @{ HOME = $homeDir; USERPROFILE = $homeDir; USER = $user; USERNAME = $user }
   foreach ($k in $extra.Keys) { $e[$k] = $extra[$k] }
   return (Join-Env $e)
 }
@@ -1113,7 +1113,9 @@ function Assert-Diag([string]$desc, [int]$wantExit, [string]$script, [string]$ho
   Assert-True ($all[2] -cmatch '\Aplatform: .') "${desc}: no platform line: $($all[2])"
   Assert-True (-not $r.Out.Contains('age1')) "${desc}: a recipient in the block: $($r.Out)"
   foreach ($f in @($FpClassic, $FpPq, 'fingerprint')) { Assert-True (-not $r.Out.Contains($f)) "${desc}: a fingerprint in the block: $($r.Out)" }
-  Assert-True ($r.Out.IndexOf($homeDir, [StringComparison]::OrdinalIgnoreCase) -lt 0) "${desc}: the home folder in the block: $($r.Out)"
+  # The home folder as a folder: followed by \ or /, a quote, a space or the
+  # line's end (a longer folder name that starts with it stays).
+  Assert-True ($r.Out -notmatch ('(?im)' + [regex]::Escape($homeDir) + '(?=[\\/''\s]|$)')) "${desc}: the home folder in the block: $($r.Out)"
   Assert-True ($r.Out -notmatch '[\\/]tester([\\/ ]|$)') "${desc}: the user name in the block: $($r.Out)"
   $lines = @($all[3..($all.Count - 2)])
   foreach ($l in $lines) { Assert-True ($l -cmatch '\A(PASS|INFO|FAIL) [a-z0-9][a-z0-9. -]*: .+\z') "${desc}: not a check line: $l" }
@@ -1137,6 +1139,24 @@ $D8O = Join-Path (Join-Path (Join-Path $S 'srv') 'tester') 'lockbox'
 $hd8o = Install-Handoff $D8O $RcptFile
 $lines = Assert-Diag '-Diagnostics, the user name outside home' 0 $hd8o $D8 (Invoke-Handoff -Script $hd8o -ArgText '-Diagnostics -To nosuch' -EnvSet (Diag-Env $D8))
 Assert-Has '-Diagnostics, outside home' $lines 'INFO recipient: .*[\\/]<user>[\\/]lockbox[\\/]handoff-nosuch\.age'
+# A user name with a space, and one with a non-ASCII letter, outside home.
+$D8X = Join-Path (Join-Path $S 'home') 'x'
+New-Item -ItemType Directory -Force -Path $D8X | Out-Null
+foreach ($u8 in @('my user', ('Jos' + [char]0xE9))) {
+  $hdu = Install-Handoff (Join-Path (Join-Path (Join-Path $S 'srv') $u8) 'lockbox') $RcptFile
+  $r = Invoke-Handoff -Script $hdu -ArgText '-Diagnostics -To nosuch' -EnvSet (Diag-Env $D8X @{} $u8)
+  $lines = Assert-Diag "-Diagnostics, the user name $u8 outside home" 0 $hdu $D8X $r
+  Assert-Has "-Diagnostics, $u8 outside home" $lines 'INFO recipient: .*[\\/]<user>[\\/]lockbox[\\/]handoff-nosuch\.age'
+  Assert-True (-not $r.Out.Contains('my user') -and -not $r.Out.Contains('Jos')) "-Diagnostics: the user name $u8 in the block: $($r.Out)"
+}
+# A home folder whose name starts another folder's: only the home folder becomes ~.
+$D8A = Join-Path (Join-Path $S 'home') 'al'
+New-Item -ItemType Directory -Force -Path $D8A | Out-Null
+$hda = Install-Handoff (Join-Path (Join-Path (Join-Path $S 'home') 'alice') 'lockbox') $RcptFile
+$r = Invoke-Handoff -Script $hda -ArgText '-Diagnostics -To nosuch' -EnvSet (Diag-Env $D8A @{} 'al')
+$null = Assert-Diag '-Diagnostics, home a prefix of another folder' 0 $hda $D8A $r
+Assert-True (-not $r.Out.Contains('~ice')) "-Diagnostics: the home folder replaced inside a longer folder name: $($r.Out)"
+Assert-True ($r.Out -match '[\\/]alice[\\/]lockbox[\\/]handoff-nosuch\.age') "-Diagnostics: the other folder's path isn't shown: $($r.Out)"
 # A FAIL: the block is still printed, and the exit status is the check's.
 $lines = Assert-Diag '-Diagnostics without age' 1 $hd8 $D8 (Invoke-Handoff -Script $hd8 -ArgText '-Diagnostics' -EnvSet (Diag-Env $D8 @{ PATH = "$noAge$sys" }))
 Assert-Has '-Diagnostics without age' $lines 'FAIL age: '

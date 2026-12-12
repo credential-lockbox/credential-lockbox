@@ -636,22 +636,41 @@ load_recipient() {
 # the key: the check prints no recipient or fingerprint, and the home folder
 # (as is, and as qp shows it) becomes ~ and a path segment that is the user's
 # name becomes <user>. Nothing is sent: the user reads it and pastes it.
+diag_sub() {  # TEXT FROM TO: TEXT with FROM replaced by TO where FROM ends a
+  # folder name: a /, a quote, a space or the end follows it. (Not ${l//...}:
+  # /home/al is no part of /home/alice, and bash 3.2 matches nothing with a
+  # quoted pattern that holds a /.)
+  local s=$1 from=$2 to=$3 out='' c
+  while :; do
+    case "$s" in *"$from"*) ;; *) break ;; esac
+    out=$out${s%%"$from"*}
+    s=${s#*"$from"}
+    c=${s:0:1}
+    case "$c" in '' | / | "'" | ' ') out=$out$to ;; *) out=$out$from ;; esac
+  done
+  printf '%s' "$out$s"
+}
+diag_unwrap() {  # TEXT: qp's form of TEXT without a $'...' around it, as it
+  # appears inside a longer path that qp shows
+  local q
+  q=$(qp "$1")
+  case "$q" in "\$'"*"'") q=${q#"\$'"}; q=${q%"'"} ;; esac
+  printf '%s' "$q"
+}
 diag_redact() {  # LINE
-  local l=$1 h hq u
+  local l=$1 h u
+  # The home folder, as itself and as qp shows it, becomes ~.
   h=${HOME-}
   if [ -n "$h" ] && [ "$h" != / ]; then
     h=${h%/}
-    hq=$(qp "$h")
-    case "$hq" in "\$'"*"'") hq=${hq#"\$'"}; hq=${hq%"'"} ;; esac
-    l=${l//"$hq"/"~"}
-    l=${l//"$h"/"~"}
+    l=$(diag_sub "$l" "$(diag_unwrap "$h")" "~")
+    l=$(diag_sub "$l" "$h" "~")
   fi
+  # A folder named for the user, as itself and as qp shows it, becomes <user>.
   u=${USER:-${LOGNAME-}}
   if [ -n "$u" ]; then
-    # The pattern in a variable: bash 3.2 matches nothing with a quoted
-    # pattern that holds a /, as "/$u/" written in place does.
-    u="/$u/"
-    l=${l//"$u"/"/<user>/"}
+    l=$(diag_sub "$l" "/$(diag_unwrap "$u")" "/<user>")
+    l=$(diag_sub "$l" "/$u" "/<user>")
   fi
   printf '%s\n' "$l"
 }

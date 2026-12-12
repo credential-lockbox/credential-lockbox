@@ -4960,9 +4960,10 @@ rm -rf "$C8/p-diag"; cp -RP "$P_ALL" "$C8/p-diag"
 for t in sha256sum shasum; do p=$(command -v "$t") && ln -s "$p" "$C8/p-diag/$t"; done
 P_DIAG="$C8/p-diag"
 diag8() {  # DESC WANT_RC HOME SCRIPT [ARGS...]: leaves $C8/out and $C8/err
-  local desc=$1 want=$2 home=$3 script=$4 rc=0
+  # (DIAG_USER: the user name, default tester.)
+  local desc=$1 want=$2 home=$3 script=$4 rc=0 user=${DIAG_USER:-tester}
   shift 4
-  env TMPDIR="$C8/tmp" PATH="${DIAG_PATH:-$P_DIAG}" HOME="$home" USER=tester LOGNAME=tester \
+  env TMPDIR="$C8/tmp" PATH="${DIAG_PATH:-$P_DIAG}" HOME="$home" USER="$user" LOGNAME="$user" \
     "$BASH" "$script" --diagnostics "$@" </dev/null >"$C8/out" 2>"$C8/err" || rc=$?
   [ "$rc" = "$want" ] || { cat "$C8/out" "$C8/err" >&2; fail "$desc: exit $rc, expected $want"; }
   [ ! -s "$C8/err" ] || { cat "$C8/err" >&2; fail "$desc: wrote to stderr"; }
@@ -4979,7 +4980,11 @@ diag8() {  # DESC WANT_RC HOME SCRIPT [ARGS...]: leaves $C8/out and $C8/err
   # Nothing that names the user or the key.
   ! grep -q 'age1' "$C8/out" || { cat "$C8/out" >&2; fail "$desc: a recipient in the block"; }
   ! grep -qF -e "$FP_CLASSIC" -e "$FP_PQ" -e 'fingerprint' "$C8/out" || { cat "$C8/out" >&2; fail "$desc: a fingerprint in the block"; }
-  ! grep -qF -e "$home" -e '/tester/' -e '/tester'"'" "$C8/out" || { cat "$C8/out" >&2; fail "$desc: the home folder or the user name in the block"; }
+  # The home folder as a folder: followed by /, a quote, a space or the line's
+  # end (a longer folder name that starts with it, /home/al in /home/alice, stays).
+  ! grep -qF -e "$home/" -e "$home'" -e "$home " -e '/tester/' -e '/tester'"'" "$C8/out" || { cat "$C8/out" >&2; fail "$desc: the home folder or the user name in the block"; }
+  ! awk -v h="$home" 'length($0) >= length(h) && substr($0, length($0) - length(h) + 1) == h { f = 1 } END { exit !f }' "$C8/out" \
+    || { cat "$C8/out" >&2; fail "$desc: the home folder at a line's end"; }
   ! grep -qE '/tester( |$)' "$C8/out" || { cat "$C8/out" >&2; fail "$desc: the user name in the block"; }
   # Between the frame and the two header lines, only check lines.
   sed -e '1,3d' -e '$d' "$C8/out" >"$C8/out.lines"
@@ -5005,6 +5010,25 @@ D8O="$C8/srv/tester/lockbox"
 install_handoff handoff-test.age "$D8O/handoff.sh"
 diag8 "handoff.sh --diagnostics, the user name outside home" 0 "$D8" "$D8O/handoff.sh" --to nosuch
 grep -q '/<user>/lockbox/handoff-nosuch.age' "$C8/out" || { cat "$C8/out" >&2; fail "handoff.sh --diagnostics: the user name segment isn't replaced"; }
+# A user name with a space, and one with a non-ASCII letter, outside the home
+# folder: qp shows each escaped (my\ user, $'...Jos\303\251...'), and that
+# form goes too.
+D8X="$C8/home/x"
+mkdir -p "$D8X"
+for u8 in "my user" "$(printf 'Jos\303\251')"; do
+  install_handoff handoff-test.age "$C8/srv/$u8/lockbox/handoff.sh"
+  DIAG_USER="$u8" diag8 "handoff.sh --diagnostics, the user name $u8 outside home" 0 "$D8X" "$C8/srv/$u8/lockbox/handoff.sh" --to nosuch
+  grep -q '/<user>/lockbox/handoff-nosuch.age' "$C8/out" || { cat "$C8/out" >&2; fail "handoff.sh --diagnostics: the user name $u8 isn't replaced"; }
+  ! grep -qF -e 'my\ user' -e 'my user' -e 'Jos' "$C8/out" || { cat "$C8/out" >&2; fail "handoff.sh --diagnostics: the escaped user name in the block"; }
+done
+# A home folder whose name starts another folder's (/home/al, /home/alice):
+# only the home folder itself becomes ~.
+D8A="$C8/home/al"
+mkdir -p "$D8A"
+install_handoff handoff-test.age "$C8/home/alice/lockbox/handoff.sh"
+DIAG_USER=al diag8 "handoff.sh --diagnostics, home a prefix of another folder" 0 "$D8A" "$C8/home/alice/lockbox/handoff.sh" --to nosuch
+! grep -qF '~ice' "$C8/out" || { cat "$C8/out" >&2; fail "handoff.sh --diagnostics: the home folder replaced inside a longer folder name"; }
+grep -qF '/alice/lockbox/handoff-nosuch.age' "$C8/out" || { cat "$C8/out" >&2; fail "handoff.sh --diagnostics: the other folder's path isn't shown"; }
 # No sha256 tool: the script line says so.
 DIAG_NOSUM=1 DIAG_PATH="$P_ALL" diag8 "handoff.sh --diagnostics without a sha256 tool" 0 "$D8" "$D8/lockbox/handoff.sh"
 # A FAIL: the block is still printed, and the exit status is the check's.

@@ -715,15 +715,18 @@ public static class HandoffCheckCleanup {
     $ic = [Text.RegularExpressions.RegexOptions]::IgnoreCase
     $opt = [Text.RegularExpressions.RegexOptions]::None
     if ($OnWindows) { $opt = $ic }
+    # Only where the name ends a folder name: a \ or /, a quote, a space or the
+    # end follows it (C:\Users\al is no part of C:\Users\alice).
+    $end = '(?=[\\/''\s]|\z)'
     foreach ($h in @($env:USERPROFILE, $env:HOME)) {
       if (-not $h) { continue }
       $h = $h.TrimEnd('\', '/')
       if ($h.Length -lt 2) { continue }
-      $l = [regex]::Replace($l, [regex]::Escape((Format-Shown $h)), '~', $opt)
+      $l = [regex]::Replace($l, [regex]::Escape((Format-Shown $h)) + $end, '~', $opt)
     }
     foreach ($u in @($env:USERNAME, $env:USER)) {
       if (-not $u) { continue }
-      $l = [regex]::Replace($l, '([\\/])' + [regex]::Escape((Format-Shown $u)) + '(?=[\\/])', '$1<user>', $opt)
+      $l = [regex]::Replace($l, '([\\/])' + [regex]::Escape((Format-Shown $u)) + $end, '$1<user>', $opt)
     }
     $l
   }
