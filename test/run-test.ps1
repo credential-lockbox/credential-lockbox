@@ -1088,6 +1088,64 @@ Assert-HasNot 'no age' $lines 'PASS (round trip|header|base64): '
 # With no age only the recipient file's shape can be checked: INFO, not a blame.
 Assert-Has 'no age' $lines 'INFO recipient: .*checksum is not checked \(no age\)'
 Assert-HasNot 'no age' $lines 'FAIL recipient'
+
+# -Diagnostics: the setup check's lines in a block to paste into an issue,
+# with the script's sha256 and the platform, and nothing that names the user
+# or the key: no recipient, no fingerprint, no home folder, no user name in a
+# path. Run from inside a home folder whose path holds the user name.
+$D8 = Join-Path (Join-Path $S 'home') 'tester'
+$hd8 = Install-Handoff (Join-Path $D8 'lockbox') $RcptFile
+function Diag-Env([string]$homeDir, [hashtable]$extra = @{}) {
+  $e = @{ HOME = $homeDir; USERPROFILE = $homeDir; USER = 'tester'; USERNAME = 'tester' }
+  foreach ($k in $extra.Keys) { $e[$k] = $extra[$k] }
+  return (Join-Env $e)
+}
+function Assert-Diag([string]$desc, [int]$wantExit, [string]$script, [string]$homeDir, $r) {
+  if ($r.Exit -ne $wantExit) { [Console]::Error.WriteLine($r.Out + $r.Err); Fail "${desc}: exit $($r.Exit), expected $wantExit" }
+  Assert-True ($r.Err.Length -eq 0) "${desc}: wrote to stderr: $($r.Err)"
+  foreach ($m in $leaks) { Assert-True (-not $r.Out.Contains($m)) "${desc}: the test payload appeared in the output" }
+  $all = @((Out-Lines $r).Split("`n"))
+  Assert-True ($all.Count -ge 4) "${desc}: too short: $($r.Out)"
+  Assert-True ($all[0].StartsWith('----- handoff.ps1 diagnostics')) "${desc}: no opening line: $($r.Out)"
+  Assert-True ($all[-1] -ceq '----- end of diagnostics -----') "${desc}: no closing line: $($r.Out)"
+  $sum = (Get-FileHash -Algorithm SHA256 -LiteralPath $script).Hash.ToLowerInvariant()
+  Assert-True ($all[1] -ceq "script: handoff.ps1, sha256 $sum") "${desc}: no script line with the file's sha256: $($all[1])"
+  Assert-True ($all[2] -cmatch '\Aplatform: .') "${desc}: no platform line: $($all[2])"
+  Assert-True (-not $r.Out.Contains('age1')) "${desc}: a recipient in the block: $($r.Out)"
+  foreach ($f in @($FpClassic, $FpPq, 'fingerprint')) { Assert-True (-not $r.Out.Contains($f)) "${desc}: a fingerprint in the block: $($r.Out)" }
+  Assert-True ($r.Out.IndexOf($homeDir, [StringComparison]::OrdinalIgnoreCase) -lt 0) "${desc}: the home folder in the block: $($r.Out)"
+  Assert-True ($r.Out -notmatch '[\\/]tester([\\/ ]|$)') "${desc}: the user name in the block: $($r.Out)"
+  $lines = @($all[3..($all.Count - 2)])
+  foreach ($l in $lines) { Assert-True ($l -cmatch '\A(PASS|INFO|FAIL) [a-z0-9][a-z0-9. -]*: .+\z') "${desc}: not a check line: $l" }
+  Assert-True (@(Get-ChildItem -LiteralPath $T8 -Force).Count -eq 0) "${desc}: the temporary folder was left behind"
+  return $lines
+}
+$lines = Assert-Diag '-Diagnostics' 0 $hd8 $D8 (Invoke-Handoff -Script $hd8 -ArgText '-Diagnostics' -EnvSet (Diag-Env $D8))
+Assert-Has '-Diagnostics' $lines 'PASS age: '
+Assert-Has '-Diagnostics' $lines 'PASS recipient: ~[\\/]lockbox[\\/]handoff-muse\.age is a valid classic age recipient'
+Assert-Has '-Diagnostics' $lines 'INFO key type: '
+$lines = Assert-Diag '-Diagnostics -To nosuch' 0 $hd8 $D8 (Invoke-Handoff -Script $hd8 -ArgText '-Diagnostics -To nosuch' -EnvSet (Diag-Env $D8))
+Assert-Has '-Diagnostics -To nosuch' $lines 'INFO recipient: .*~[\\/]lockbox[\\/]handoff-nosuch\.age'
+# A home folder with a space.
+$D8S = Join-Path (Join-Path $S 'home') 'my user'
+$hd8s = Install-Handoff (Join-Path $D8S 'lockbox') $RcptFile
+$r = Invoke-Handoff -Script $hd8s -ArgText '-Diagnostics -To nosuch' -EnvSet (Diag-Env $D8S)
+$null = Assert-Diag '-Diagnostics, a space in the home folder' 0 $hd8s $D8S $r
+Assert-True (-not $r.Out.Contains('my user')) "-Diagnostics: the home folder with a space in the block: $($r.Out)"
+# Outside the home folder, a path segment that is the user name goes.
+$D8O = Join-Path (Join-Path (Join-Path $S 'srv') 'tester') 'lockbox'
+$hd8o = Install-Handoff $D8O $RcptFile
+$lines = Assert-Diag '-Diagnostics, the user name outside home' 0 $hd8o $D8 (Invoke-Handoff -Script $hd8o -ArgText '-Diagnostics -To nosuch' -EnvSet (Diag-Env $D8))
+Assert-Has '-Diagnostics, outside home' $lines 'INFO recipient: .*[\\/]<user>[\\/]lockbox[\\/]handoff-nosuch\.age'
+# A FAIL: the block is still printed, and the exit status is the check's.
+$lines = Assert-Diag '-Diagnostics without age' 1 $hd8 $D8 (Invoke-Handoff -Script $hd8 -ArgText '-Diagnostics' -EnvSet (Diag-Env $D8 @{ PATH = "$noAge$sys" }))
+Assert-Has '-Diagnostics without age' $lines 'FAIL age: '
+Assert-Refusal '-Diagnostics with a FILE' 2 '-Diagnostics takes no FILE' (Invoke-Handoff -Script $h8 -ArgText '-Diagnostics x.json')
+Assert-Refusal '-Diagnostics -CheckSetup' 2 'one mode at a time' (Invoke-Handoff -Script $h8 -ArgText '-Diagnostics -CheckSetup')
+Assert-Refusal '-Fingerprint -Diagnostics' 2 'one mode at a time' (Invoke-Handoff -Script $h8 -ArgText '-Fingerprint -Diagnostics')
+$r = Invoke-Handoff -Script $h8 -ArgText '-Help'
+Assert-True ($r.Err.Contains('-Diagnostics')) '-Help does not list -Diagnostics'
+Say 'ok (-Diagnostics: the check''s lines, the script''s sha256, no user or key)'
 [IO.File]::WriteAllText((Join-Path $C8 'handoff-bad.age'), "age1notarecipient`n", $Utf8)
 $lines = Assert-Checks 'no age, a recipient file of the wrong shape' 1 (Run-Check $h8 '-CheckSetup -To bad' @{ PATH = "$noAge$sys" })
 Assert-Has 'no age, bad shape' $lines 'FAIL recipient: '
