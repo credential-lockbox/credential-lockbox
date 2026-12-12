@@ -168,9 +168,10 @@ Score each item pass, partial, or fail, and give the evidence for each score: th
    its own, or part of the one that serves your fetches? If it's
    its own, what can its role do? For a write-only token, use it
    yourself: does `SET` with `NX` create a `pending:` key? Are
-   `GET`, `DEL`, `KEYS`, `SCAN`, `SET … GET` on that key, and `SET`
-   on a key outside `pending:` all refused? Does the app show the
-   database host it saves to, and is it your store's?
+   `GET`, `DEL`, `KEYS`, `SCAN`, and `SET` on a key outside
+   `pending:` all refused? Does `SET … GET` on that key return the
+   value it replaced (on Upstash it does: record it)? Does the app
+   show the database host it saves to, and is it your store's?
 
 Also say where a fetched blob lands on your side (in memory, or in a file, and on which disk), and remove any file copy when you are done. A synced or cached local copy counts as a local copy.
 
