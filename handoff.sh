@@ -648,7 +648,10 @@ diag_redact() {  # LINE
   fi
   u=${USER:-${LOGNAME-}}
   if [ -n "$u" ]; then
-    l=${l//"/$u/"/"/<user>/"}
+    # The pattern in a variable: bash 3.2 matches nothing with a quoted
+    # pattern that holds a /, as "/$u/" written in place does.
+    u="/$u/"
+    l=${l//"$u"/"/<user>/"}
   fi
   printf '%s\n' "$l"
 }
