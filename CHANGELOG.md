@@ -1,5 +1,11 @@
 # Changelog — Credential Lockbox
 
+## Unreleased
+
+### Added
+
+- **An invitation to give feedback** (#71): `SETUP.md` step 8 has the agent invite the user, twice and only twice, to open an issue if something was confusing: once when setup is done, and once after a real credential's first successful use. It records each in its notes and never repeats them, and stops at once if the user says no. Nothing is collected or sent: the user opens the issue, or doesn't, and the agent never opens one for them or puts anything from the setup in it. From muse-dev's proposal, on the maintainer's idea; the app's own feedback link is credential-lockbox-muse's.
+
 ## 0.6.1 — 2026-12-12 — a diagnostic block for bug reports, and where to find what an upgrade involves
 
 Only the user's two scripts change, and only by adding a mode: `handoff.sh --diagnostics` and `handoff.ps1 -Diagnostics` print the setup check as a block to paste into a bug report. Everything they did before works as in 0.6.0, and `agent-setup.sh`, `consume.py` and `SKILL.md` are byte-identical to 0.6.0's, so the agent's side has nothing to do, and a user upgrades only to get the block ([`SECURITY.md`, "From 0.6.0"](SECURITY.md#supported-versions)). The docs now say where to find what an upgrade involves, and CI's Windows job runs `age` 1.4.0 too, the gap 0.6.0's notes named. Every change went through QA and was approved by Muse. QA failed #67's first round on two gaps in the block's redaction (a user name shown escaped in a path outside the home folder, and a home folder matched inside a longer folder name), both fixed before its second round; #67's macOS CI run, the one with bash 3.2, caught a third before QA saw it. As before, the reviewers were AI agent sessions in the author's setup, plus the author: peer review inside one shop, not a third-party audit.
