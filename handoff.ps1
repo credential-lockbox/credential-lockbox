@@ -37,6 +37,7 @@ param(
   [Parameter(Position = 0)][string]$File,
   [switch]$Fingerprint,
   [switch]$CheckSetup,
+  [switch]$Diagnostics,
   [switch]$Help,
   # The payload as pipeline input: one string (ConvertTo-Json's output), or
   # lines (Get-Content's), joined with newlines. A pipeline carries text that
@@ -81,7 +82,7 @@ begin {
   $ver = $PSVersionTable.PSVersion
   if ($ver.Major -lt 5 -or ($ver.Major -eq 5 -and $ver.Minor -lt 1) -or $ver.Major -eq 6) {
     # -CheckSetup answers in its own words, on stdout.
-    if ($CheckSetup) { [Console]::Out.WriteLine("FAIL powershell: needs Windows PowerShell 5.1 or PowerShell 7 (this is $ver)") }
+    if ($CheckSetup -or $Diagnostics) { [Console]::Out.WriteLine("FAIL powershell: needs Windows PowerShell 5.1 or PowerShell 7 (this is $ver)") }
     else { [Console]::Error.WriteLine("handoff.ps1: needs Windows PowerShell 5.1 or PowerShell 7 (this is $ver)") }
     Exit-Handoff 1
   }
@@ -153,6 +154,7 @@ Usage:
   ... | handoff.ps1 [-To NAME]           read JSON from the pipeline
   handoff.ps1 [-To NAME] -Fingerprint    print the agent's recipient and fingerprint, and exit
   handoff.ps1 [-To NAME] -CheckSetup     check that age works on this machine
+  handoff.ps1 [-To NAME] -Diagnostics    the setup check, as a block to paste into an issue
   handoff.ps1 -Help                      print this usage and exit
 For a payload in a file, use -File FILE. To pipe one in with Get-Content,
 add -Encoding UTF8 (Windows PowerShell 5.1 otherwise reads the file in the
@@ -216,9 +218,14 @@ stdout is ONLY the base64 ciphertext; all prompts go to stderr.
     if ($x.StartsWith('-')) { Stop-Usage "unknown option $(Format-Shown $x)" }
     Stop-Usage 'at most one FILE'
   }
-  if ($Fingerprint -and $CheckSetup) { Stop-Usage 'one mode at a time' }
+  if (@($Fingerprint, $CheckSetup, $Diagnostics | Where-Object { $_ }).Count -gt 1) { Stop-Usage 'one mode at a time' }
   if ($Fingerprint -and $fileGiven) { Stop-Usage '-Fingerprint takes no FILE' }
   if ($CheckSetup -and $fileGiven) { Stop-Usage '-CheckSetup takes no FILE' }
+  if ($Diagnostics -and $fileGiven) { Stop-Usage '-Diagnostics takes no FILE' }
+  # -Diagnostics runs the setup check and collects its lines (Write-Check), so
+  # from here on it is -CheckSetup.
+  $script:DiagLines = $null
+  if ($Diagnostics) { $CheckSetup = [switch]$true; $script:DiagLines = New-Object System.Collections.Generic.List[string] }
 
   # The name becomes part of a file name: ASCII letters, digits, _ and - only
   # (-cmatch: a case-blind match lets the KELVIN SIGN pass for k), so it can't
@@ -497,7 +504,8 @@ stdout is ONLY the base64 ciphertext; all prompts go to stderr.
   $script:CsFailed = $false
   $script:CsNoAge = $false   # set once age has been tried: the checksum needs it
   function Write-Check([string]$Status, [string]$Name, [string]$Detail) {
-    [Console]::Out.WriteLine("$Status ${Name}: $($Detail -replace '\s*\r?\n\s*', ' ')")
+    $line = "$Status ${Name}: $($Detail -replace '\s*\r?\n\s*', ' ')"
+    if ($null -ne $script:DiagLines) { $script:DiagLines.Add($line) } else { [Console]::Out.WriteLine($line) }
     if ($Status -ceq 'FAIL') { $script:CsFailed = $true }
   }
   # consume.py's check_age_header: a binary age file for exactly one recipient
@@ -697,8 +705,52 @@ public static class HandoffCheckCleanup {
     }
   }
 
+  # --- -Diagnostics: the setup check, as a block to paste into an issue -----
+  # This script's sha256 (a release's SHA256SUMS names it), the platform, and the
+  # setup check's lines. Nothing in it names the user or the key: the check
+  # prints no recipient or fingerprint, the home folder becomes ~, and a path
+  # segment that is the user's name becomes <user>. Nothing is sent: the user
+  # reads it and pastes it. As handoff.sh --diagnostics.
+  function Hide-User([string]$l) {
+    $ic = [Text.RegularExpressions.RegexOptions]::IgnoreCase
+    $opt = [Text.RegularExpressions.RegexOptions]::None
+    if ($OnWindows) { $opt = $ic }
+    # Only where the name ends a folder name: a \ or /, a quote, a space or the
+    # end follows it (C:\Users\al is no part of C:\Users\alice).
+    $end = '(?=[\\/''\s]|\z)'
+    foreach ($h in @($env:USERPROFILE, $env:HOME)) {
+      if (-not $h) { continue }
+      $h = $h.TrimEnd('\', '/')
+      if ($h.Length -lt 2) { continue }
+      $l = [regex]::Replace($l, [regex]::Escape((Format-Shown $h)) + $end, '~', $opt)
+    }
+    foreach ($u in @($env:USERNAME, $env:USER)) {
+      if (-not $u) { continue }
+      $l = [regex]::Replace($l, '([\\/])' + [regex]::Escape((Format-Shown $u)) + $end, '$1<user>', $opt)
+    }
+    $l
+  }
+  function Write-Diagnostics {
+    $sum = 'sha256 unavailable (Get-FileHash did not run)'
+    try { $sum = 'sha256 ' + (Get-FileHash -Algorithm SHA256 -LiteralPath $PSCommandPath).Hash.ToLowerInvariant() } catch { }
+    $os = ''
+    try {
+      $ri = [Runtime.InteropServices.RuntimeInformation]
+      $os = "$($ri::OSDescription) $($ri::OSArchitecture)"
+    } catch { $os = [Environment]::OSVersion.VersionString }
+    $os = (Format-Shown $os).Trim()
+    if (-not $os) { $os = 'unknown' }
+    $out = [Console]::Out
+    $out.WriteLine('----- handoff.ps1 diagnostics: read every line, then paste the whole block into the issue -----')
+    $out.WriteLine("script: handoff.ps1, $sum")
+    $out.WriteLine("platform: $os")
+    foreach ($l in $script:DiagLines) { $out.WriteLine((Hide-User $l)) }
+    $out.WriteLine('----- end of diagnostics -----')
+  }
+
   if ($CheckSetup) {
     Invoke-CheckSetup
+    if ($Diagnostics) { Write-Diagnostics }
     if ($script:CsFailed) { Exit-Handoff 1 }
     Exit-Handoff 0
   }

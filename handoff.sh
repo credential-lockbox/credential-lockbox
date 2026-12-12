@@ -164,6 +164,7 @@ Usage:
   handoff.sh [--to NAME] FILE            read JSON from FILE
   handoff.sh [--to NAME] --fingerprint   print the agent's recipient and fingerprint, and exit
   handoff.sh [--to NAME] --check-setup   check that age and jq work on this machine
+  handoff.sh [--to NAME] --diagnostics   the setup check, as a block to paste into an issue
   handoff.sh --help                      print this usage and exit
 NAME (default muse; up to 64 letters, digits, _ and -, not starting with -)
 picks the agent's recipient file, handoff-NAME.age, in this script's
@@ -192,6 +193,8 @@ while [ $# -gt 0 ]; do
                    mode=fingerprint ;;
     --check-setup) [ "$mode" = encrypt ] || [ "$mode" = check-setup ] || usage_error "one mode at a time"
                    mode=check-setup ;;
+    --diagnostics) [ "$mode" = encrypt ] || [ "$mode" = diagnostics ] || usage_error "one mode at a time"
+                   mode=diagnostics ;;
     --to=*) usage_error "write --to NAME, with a space" ;;
     --to)
       # The next word is the NAME; a long option there is a NAME left out.
@@ -246,7 +249,7 @@ if [ "$mode" = encrypt ]; then
   fi
 fi
 age_version="(not run)"
-if [ "$mode" != check-setup ]; then   # --check-setup reports a missing age itself
+if [ "$mode" != check-setup ] && [ "$mode" != diagnostics ]; then   # these report a missing age themselves
   command -v age >/dev/null 2>&1 \
     || { echo "handoff.sh: age not found. Install it (README.md, Installing age)" >&2; exit 1; }
   # Read once, for the messages when age fails. Every age run gets an
@@ -626,6 +629,72 @@ load_recipient() {
     || no_key "$(qp "$keyfile") is not an age recipient of a type handoff.sh accepts (classic: age1 and 58 more lowercase characters; post-quantum: age1pq1 and 1952 more), as agent-setup.sh prints it$extra"
 }
 [ "$mode" != check-setup ] || check_setup
+
+# --- --diagnostics: the setup check, as a block to paste into an issue --------
+# This script's sha256 (a release's SHA256SUMS names it), the platform, and the
+# setup check's lines, run by this same file. Nothing in it names the user or
+# the key: the check prints no recipient or fingerprint, and the home folder
+# (as is, and as qp shows it) becomes ~ and a path segment that is the user's
+# name becomes <user>. Nothing is sent: the user reads it and pastes it.
+diag_sub() {  # TEXT FROM TO: TEXT with FROM replaced by TO where FROM ends a
+  # folder name: a /, a quote, a space or the end follows it. (Not ${l//...}:
+  # /home/al is no part of /home/alice, and bash 3.2 matches nothing with a
+  # quoted pattern that holds a /.)
+  local s=$1 from=$2 to=$3 out='' c
+  while :; do
+    case "$s" in *"$from"*) ;; *) break ;; esac
+    out=$out${s%%"$from"*}
+    s=${s#*"$from"}
+    c=${s:0:1}
+    case "$c" in '' | / | "'" | ' ') out=$out$to ;; *) out=$out$from ;; esac
+  done
+  printf '%s' "$out$s"
+}
+diag_unwrap() {  # TEXT: qp's form of TEXT without a $'...' around it, as it
+  # appears inside a longer path that qp shows
+  local q
+  q=$(qp "$1")
+  case "$q" in "\$'"*"'") q=${q#"\$'"}; q=${q%"'"} ;; esac
+  printf '%s' "$q"
+}
+diag_redact() {  # LINE
+  local l=$1 h u
+  # The home folder, as itself and as qp shows it, becomes ~.
+  h=${HOME-}
+  if [ -n "$h" ] && [ "$h" != / ]; then
+    h=${h%/}
+    l=$(diag_sub "$l" "$(diag_unwrap "$h")" "~")
+    l=$(diag_sub "$l" "$h" "~")
+  fi
+  # A folder named for the user, as itself and as qp shows it, becomes <user>.
+  u=${USER:-${LOGNAME-}}
+  if [ -n "$u" ]; then
+    l=$(diag_sub "$l" "/$(diag_unwrap "$u")" "/<user>")
+    l=$(diag_sub "$l" "/$u" "/<user>")
+  fi
+  printf '%s\n' "$l"
+}
+if [ "$mode" = diagnostics ]; then
+  # The check's status is the block's: a FAIL still prints the block.
+  d_rc=0
+  d_out=$("$BASH" "$src" --check-setup --to "$to" </dev/null 2>&1) || d_rc=$?
+  d_sum=$(sha256sum <"$src" 2>/dev/null) || d_sum=
+  [[ "$d_sum" =~ ^[0-9a-f]{64}[[:space:]] ]] || { d_sum=$(shasum -a 256 <"$src" 2>/dev/null) || d_sum=; }
+  if [[ "$d_sum" =~ ^[0-9a-f]{64}[[:space:]] ]]; then d_sum="sha256 ${d_sum:0:64}"; else d_sum="sha256 unavailable (no working sha256sum or shasum)"; fi
+  d_os=$(version_line "$(uname -srm 2>/dev/null)")
+  if [ "$(uname -s 2>/dev/null)" = Darwin ] && d_mac=$(sw_vers -productVersion 2>/dev/null); then
+    d_os="macOS $(version_line "$d_mac") ($(version_line "$(uname -m 2>/dev/null)"))"
+  fi
+  echo "----- handoff.sh diagnostics: read every line, then paste the whole block into the issue -----"
+  echo "script: handoff.sh, $d_sum"
+  echo "platform: ${d_os:-unknown}"
+  # A pipe, not a here-string: bash before 5.1 backs one with a temporary file.
+  printf '%s\n' "$d_out" | while IFS= read -r d_line; do
+    diag_redact "$d_line"
+  done
+  echo "----- end of diagnostics -----"
+  exit "$d_rc"
+fi
 load_recipient
 # The bech32 checksum: age itself rejects a recipient that fails it. Asked
 # now, on nothing, so a mistyped file is refused before the secret is typed.

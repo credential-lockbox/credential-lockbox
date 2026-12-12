@@ -8,7 +8,7 @@ Thanks for your interest. This is a small, one-person project, and a security pa
 
 So the way to contribute is an issue:
 
-- **[Bug report](../../issues/new?template=bug_report.yml):** something doesn't work as the docs say.
+- **[Bug report](../../issues/new?template=bug_report.yml):** something doesn't work as the docs say. On the user's side, paste the block `./handoff.sh --diagnostics` (`.\handoff.ps1 -Diagnostics` on Windows) prints: the setup check, the script's sha256 and the platform, with no recipient, fingerprint, home folder or user name in it. Nothing is collected or sent otherwise: the project has no telemetry.
 - **[Feature request](../../issues/new?template=feature_request.yml):** a new capability, or a change to how something works.
 - **[Platform test report](../../issues/new?template=platform_test_report.yml):** what happened when you ran it on a platform or tool version we don't test (macOS, Windows, a phone, an older `bash`).
 - **Security problems:** an exploitable flaw never goes in a public issue; report it privately as [`SECURITY.md`](SECURITY.md) says (or, if you can't use a private advisory, ask for a private channel with the [Security contact request](../../issues/new?template=security_contact.yml) form, which takes no details). (Hardening work that isn't embargoed is tracked as issues with the `security` label.)

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- **A diagnostic block for bug reports** (#67): `handoff.sh --diagnostics` (`handoff.ps1 -Diagnostics`) runs the setup check and prints it as a block to paste into an issue, with the script's sha256 (which a release's `SHA256SUMS` names) and the platform. Nothing in it names you or your key: no recipient or fingerprint, your home folder shown as `~` and your user name in a path as `<user>`. Nothing is sent: you read it and paste it. Its exit status is the check's. The org's bug report form asks for it (credential-lockbox/.github#9), and the INSTALL pages and `CONTRIBUTING.md` point to it. There is no telemetry, opt-in or otherwise.
+
 ### Changed
 
 - **Where to find what an upgrade involves** (#66): the README has an "Upgrading" section and an upgrade prompt for your Muse, and `INSTALL-linux-macos.md` and `INSTALL-windows.md` say how to replace your script with a newer release's. Each points to `SECURITY.md`'s "Supported versions", which has one upgrade note per release; before, nothing but that section and the release notes mentioned upgrading. A release's notes now link to its upgrade note (`CONTRIBUTING.md`, "Releases").

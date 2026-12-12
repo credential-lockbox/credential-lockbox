@@ -4948,6 +4948,101 @@ exec 9<&-
 [ "$rc" = 0 ] || fail "handoff.sh --check-setup waited on stdin (exit $rc)"
 echo "ok (handoff.sh --check-setup does not read stdin)"
 
+# --diagnostics: the setup check's lines in a block to paste into an issue,
+# with the script's sha256 and the platform, and nothing that names the user
+# or the key: no recipient, no fingerprint, no home folder, no user name in a
+# path. Run from inside a home folder whose path holds the user name, and
+# from one with a space in it (shown escaped, as $'...' or with \ ).
+D8="$C8/home/tester"
+install_handoff handoff-test.age "$D8/lockbox/handoff.sh"
+# The check's PATH, with this system's sha256 tool for the script's sum.
+rm -rf "$C8/p-diag"; cp -RP "$P_ALL" "$C8/p-diag"
+for t in sha256sum shasum; do p=$(command -v "$t") && ln -s "$p" "$C8/p-diag/$t"; done
+P_DIAG="$C8/p-diag"
+diag8() {  # DESC WANT_RC HOME SCRIPT [ARGS...]: leaves $C8/out and $C8/err
+  # (DIAG_USER: the user name, default tester.)
+  local desc=$1 want=$2 home=$3 script=$4 rc=0 user=${DIAG_USER:-tester}
+  shift 4
+  env TMPDIR="$C8/tmp" PATH="${DIAG_PATH:-$P_DIAG}" HOME="$home" USER="$user" LOGNAME="$user" \
+    "$BASH" "$script" --diagnostics "$@" </dev/null >"$C8/out" 2>"$C8/err" || rc=$?
+  [ "$rc" = "$want" ] || { cat "$C8/out" "$C8/err" >&2; fail "$desc: exit $rc, expected $want"; }
+  [ ! -s "$C8/err" ] || { cat "$C8/err" >&2; fail "$desc: wrote to stderr"; }
+  pay_leak "$C8/out"
+  head -n 1 "$C8/out" | grep -q '^----- handoff.sh diagnostics' || { cat "$C8/out" >&2; fail "$desc: no opening line"; }
+  [ "$(tail -n 1 "$C8/out")" = "----- end of diagnostics -----" ] || { cat "$C8/out" >&2; fail "$desc: no closing line"; }
+  grep -q '^platform: .' "$C8/out" || { cat "$C8/out" >&2; fail "$desc: no platform line"; }
+  if [ "${DIAG_NOSUM-}" = 1 ]; then
+    grep -qx "script: handoff.sh, sha256 unavailable (no working sha256sum or shasum)" "$C8/out" || { cat "$C8/out" >&2; fail "$desc: no script line saying the sum is unavailable"; }
+  else
+    want_sum=$(sha "$script" | cut -c1-64)
+    grep -qx "script: handoff.sh, sha256 $want_sum" "$C8/out" || { cat "$C8/out" >&2; fail "$desc: no script line with the file's sha256"; }
+  fi
+  # Nothing that names the user or the key.
+  ! grep -q 'age1' "$C8/out" || { cat "$C8/out" >&2; fail "$desc: a recipient in the block"; }
+  ! grep -qF -e "$FP_CLASSIC" -e "$FP_PQ" -e 'fingerprint' "$C8/out" || { cat "$C8/out" >&2; fail "$desc: a fingerprint in the block"; }
+  # The home folder as a folder: followed by /, a quote, a space or the line's
+  # end (a longer folder name that starts with it, /home/al in /home/alice, stays).
+  ! grep -qF -e "$home/" -e "$home'" -e "$home " -e '/tester/' -e '/tester'"'" "$C8/out" || { cat "$C8/out" >&2; fail "$desc: the home folder or the user name in the block"; }
+  ! awk -v h="$home" 'length($0) >= length(h) && substr($0, length($0) - length(h) + 1) == h { f = 1 } END { exit !f }' "$C8/out" \
+    || { cat "$C8/out" >&2; fail "$desc: the home folder at a line's end"; }
+  ! grep -qE '/tester( |$)' "$C8/out" || { cat "$C8/out" >&2; fail "$desc: the user name in the block"; }
+  # Between the frame and the two header lines, only check lines.
+  sed -e '1,3d' -e '$d' "$C8/out" >"$C8/out.lines"
+  if grep -qvE '^(PASS|INFO|FAIL) [a-z0-9][a-z0-9. -]*: .+' "$C8/out.lines"; then
+    cat "$C8/out" >&2; fail "$desc: a line in the block that isn't a check line"
+  fi
+}
+diag8 "handoff.sh --diagnostics" 0 "$D8" "$D8/lockbox/handoff.sh"
+grep -q '^PASS age: ' "$C8/out" || fail "handoff.sh --diagnostics: no PASS age line"
+grep -q '^PASS recipient: ~/lockbox/handoff-muse.age is a valid classic age recipient' "$C8/out" \
+  || { cat "$C8/out" >&2; fail "handoff.sh --diagnostics: the recipient line doesn't show the file under ~"; }
+grep -q '^INFO key type: ' "$C8/out" || fail "handoff.sh --diagnostics: no key type line"
+# A missing recipient file: its path is shown, under ~.
+diag8 "handoff.sh --diagnostics --to nosuch" 0 "$D8" "$D8/lockbox/handoff.sh" --to nosuch
+grep -q '^INFO recipient: no ~/lockbox/handoff-nosuch.age yet' "$C8/out" || { cat "$C8/out" >&2; fail "handoff.sh --diagnostics --to nosuch: the path isn't shown under ~"; }
+# A home folder with a space: qp shows it escaped, and that form goes too.
+D8S="$C8/home/my user"
+install_handoff handoff-test.age "$D8S/lockbox/handoff.sh"
+diag8 "handoff.sh --diagnostics, a space in the home folder" 0 "$D8S" "$D8S/lockbox/handoff.sh" --to nosuch
+! grep -qF -e 'my\ user' -e 'my user' "$C8/out" || { cat "$C8/out" >&2; fail "handoff.sh --diagnostics: the escaped home folder in the block"; }
+# Outside the home folder, a path segment that is the user name goes.
+D8O="$C8/srv/tester/lockbox"
+install_handoff handoff-test.age "$D8O/handoff.sh"
+diag8 "handoff.sh --diagnostics, the user name outside home" 0 "$D8" "$D8O/handoff.sh" --to nosuch
+grep -q '/<user>/lockbox/handoff-nosuch.age' "$C8/out" || { cat "$C8/out" >&2; fail "handoff.sh --diagnostics: the user name segment isn't replaced"; }
+# A user name with a space, and one with a non-ASCII letter, outside the home
+# folder: qp shows each escaped (my\ user, $'...Jos\303\251...'), and that
+# form goes too.
+D8X="$C8/home/x"
+mkdir -p "$D8X"
+for u8 in "my user" "$(printf 'Jos\303\251')"; do
+  install_handoff handoff-test.age "$C8/srv/$u8/lockbox/handoff.sh"
+  DIAG_USER="$u8" diag8 "handoff.sh --diagnostics, the user name $u8 outside home" 0 "$D8X" "$C8/srv/$u8/lockbox/handoff.sh" --to nosuch
+  grep -q '/<user>/lockbox/handoff-nosuch.age' "$C8/out" || { cat "$C8/out" >&2; fail "handoff.sh --diagnostics: the user name $u8 isn't replaced"; }
+  ! grep -qF -e 'my\ user' -e 'my user' -e 'Jos' "$C8/out" || { cat "$C8/out" >&2; fail "handoff.sh --diagnostics: the escaped user name in the block"; }
+done
+# A home folder whose name starts another folder's (/home/al, /home/alice):
+# only the home folder itself becomes ~.
+D8A="$C8/home/al"
+mkdir -p "$D8A"
+install_handoff handoff-test.age "$C8/home/alice/lockbox/handoff.sh"
+DIAG_USER=al diag8 "handoff.sh --diagnostics, home a prefix of another folder" 0 "$D8A" "$C8/home/alice/lockbox/handoff.sh" --to nosuch
+! grep -qF '~ice' "$C8/out" || { cat "$C8/out" >&2; fail "handoff.sh --diagnostics: the home folder replaced inside a longer folder name"; }
+grep -qF '/alice/lockbox/handoff-nosuch.age' "$C8/out" || { cat "$C8/out" >&2; fail "handoff.sh --diagnostics: the other folder's path isn't shown"; }
+# No sha256 tool: the script line says so.
+DIAG_NOSUM=1 DIAG_PATH="$P_ALL" diag8 "handoff.sh --diagnostics without a sha256 tool" 0 "$D8" "$D8/lockbox/handoff.sh"
+# A FAIL: the block is still printed, and the exit status is the check's.
+# shellcheck disable=SC2086  # a deliberate word list
+mkpath "$C8/p-noage" $BASE_TOOLS bash jq
+DIAG_NOSUM=1 DIAG_PATH="$C8/p-noage" diag8 "handoff.sh --diagnostics without age" 1 "$D8" "$D8/lockbox/handoff.sh"
+grep -q '^FAIL age: not found on PATH' "$C8/out" || { cat "$C8/out" >&2; fail "handoff.sh --diagnostics without age: no FAIL age line"; }
+[ -z "$(ls -A "$C8/tmp")" ] || fail "handoff.sh --diagnostics: the temporary directory was left behind"
+expect_refusal "--diagnostics with a FILE" 2 "--diagnostics takes no FILE" bash "$H8" --diagnostics x.json
+expect_refusal "--diagnostics --check-setup" 2 "one mode at a time" bash "$H8" --diagnostics --check-setup
+expect_refusal "--fingerprint --diagnostics" 2 "one mode at a time" bash "$H8" --fingerprint --diagnostics
+bash "$H8" --help 2>&1 | grep -q -e '--diagnostics' || fail "handoff.sh --help doesn't list --diagnostics"
+echo "ok (handoff.sh --diagnostics: the check's lines, the script's sha256, no user or key)"
+
 # Usage errors.
 expect_refusal "--check-setup with a FILE" 2 "--check-setup takes no FILE" bash "$H8" --check-setup x.json
 expect_refusal "--check-setup --fingerprint" 2 "one mode at a time" bash "$H8" --check-setup --fingerprint
