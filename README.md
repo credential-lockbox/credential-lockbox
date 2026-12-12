@@ -30,6 +30,10 @@ Put your platform in the first sentence: your Muse needs it to give you the righ
 
 Expect setup to take a while (about twenty minutes to the first full reply in one observed first run, much of it with the chat showing only Muse working), and expect the platform to ask you to approve each new site your Muse reaches, such as github.com (more than once) and package sources like nodesource.com. That's the platform, not the Lockbox misbehaving: [`SETUP.md`](SETUP.md#what-to-expect-while-your-muse-sets-up-on-muse), "What to expect while your Muse sets up".
 
+**Upgrade to a new release (once set up):**
+
+> Upgrade the Credential Lockbox to its latest release. Read SECURITY.md's "What an upgrade involves" for every release after the one we're on, and tell me what changes for each of us. Propose any mechanism change to me and wait for my approval before you apply it. Then tell me which release to download my script from, and we'll run our setup checks and compare the fingerprint again.
+
 **Stage a new credential (once set up):**
 
 > I need to stage a credential for [service]. First tell me the exact label to put in the payload's "svc", and which fields the payload carries. I will run my handoff script on my machine and paste the ciphertext here, in this conversation. When it arrives: store the ciphertext under that label, decrypt it only inside the consume helper, and run the label's recorded probe once (status only, no response body) to prove it works. Never ask me for the plaintext, never print a decrypted value, and do not write it anywhere.
@@ -155,6 +159,10 @@ Your side needs [`age`](https://github.com/FiloSottile/age#installation) (and, f
 ## Getting the scripts
 
 Your agent tells you which release to use (the one its own scripts come from) and gives you only its recipient through chat: **it never sends you the script**, and a script that arrives as a file in chat isn't one to run (invariant 6). [`INSTALL-linux-macos.md`](INSTALL-linux-macos.md) and [`INSTALL-windows.md`](INSTALL-windows.md) say how to download the script for your platform, check it against the release's `SHA256SUMS`, save the agent's recipient beside it, and run the setup check.
+
+## Upgrading
+
+Both sides move to a new release together: your agent's scripts and yours come from the same release. What an upgrade involves, one note per release (for example, "From 0.5.1"), is in [`SECURITY.md`](SECURITY.md#supported-versions), "Supported versions". On the agent's side, a release that changes its scripts is a mechanism change: your agent proposes it, and applies it only once you approve. On your side, you download the new script as [`INSTALL-linux-macos.md`](INSTALL-linux-macos.md) or [`INSTALL-windows.md`](INSTALL-windows.md) says, into the same folder, keeping your `handoff-<name>.age` file, then run the setup check. The upgrade prompt in "Prompts for your Muse", above, starts it.
 
 ## Platform
 
