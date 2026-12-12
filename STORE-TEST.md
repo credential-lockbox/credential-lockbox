@@ -161,12 +161,13 @@ Score each item pass, partial, or fail, and give the evidence for each score: th
    deposit route, send it requests yourself: does a deposit with no
    token create `pending/<label>.<deposit id>`, with an id the route
    chose? Are a read, a delete and a replace of that item refused,
-   and is any other path refused? Is a label with `/` or `..` in it
-   refused, and a body over 64,000 characters, and one that isn't an
+   and is any other path refused? Is a label outside the pending
+   form refused (one with `/`, one starting with `.`, one over 100
+   bytes), and a body over 65,536 characters, and one that isn't an
    age blob? Does a second deposit under the same name fail rather
    than replace the first? Which form is the route: a function of
    its own, or part of the one that serves your fetches? If it's
-   its own, what can its role do? For a write-only token, use it
+   its own, what can its role do? For a deposit token, use it
    yourself: does `SET` with `NX` create a `pending:` key? Are
    `GET`, `DEL`, `KEYS`, `SCAN`, and `SET` on a key outside
    `pending:` all refused? Does `SET … GET` on that key return the
