@@ -1,0 +1,70 @@
+name: PR Label Automation (skipped CI)
+
+# A push whose head commit message asks GitHub to skip workflows ("[skip ci]",
+# "[ci skip]", "[no ci]", "[skip actions]", "[actions skip]", or a
+# "skip-checks: true" trailer) starts no pull_request workflow: pr-labels.yml's
+# on-push doesn't run, so a verdict on the old head (QA Approved, Muse
+# Approved) would stay on a head nobody reviewed, and ci.yml doesn't run
+# either (issue #68). This file does on-push's reset for that case.
+#
+# pull_request_target, which skip markers don't suppress, and only when the
+# head commit message has one: otherwise on-push does the reset, and doing it
+# twice would race. The trigger holds a write token even for a PR's code, and
+# always runs this file as it is on main (a change to it takes effect only
+# once merged), so this job must never check out or run anything from the PR:
+# it reads the PR and the commit message through the API, matches the message
+# as text, and edits labels. Every value from the event reaches the script
+# through env:. As in the other label workflows, fork PRs are skipped
+# (collaborators-only here; the maintainer labels one by hand).
+#
+# Matching is case-insensitive, so it can fire where GitHub didn't skip; the
+# reset is then on-push's own, done twice, which leaves the same labels.
+on:
+  pull_request_target:
+    branches: [main]
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read # the head commit's message
+  pull-requests: write
+
+concurrency:
+  group: pr-labels-skip-ci-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  reset-on-skipped-ci:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - name: Reset labels when the push skipped CI
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          # Captured whole first, so a failed API call fails the job instead
+          # of reading as a message with no marker.
+          MSG=$(gh api "repos/$REPO/commits/$HEAD_SHA" --jq .commit.message)
+          if ! printf '%s\n' "$MSG" | grep -qiE '\[(skip ci|ci skip|no ci|skip actions|actions skip)\]|^skip-checks: ?true$'; then
+            echo "No skip marker in $HEAD_SHA's message: pr-labels.yml's on-push handles it"
+            exit 0
+          fi
+          echo "$HEAD_SHA skips CI: resetting labels"
+
+          PR_LABELS=$(gh pr view "$PR" --repo "$REPO" --json labels --jq '[.labels[].name]')
+          REMOVE=""
+          for LABEL in "Ready for QA" "Ready for QA Signoff" "QA Approved" "QA Active" "QA Failed" "CI Failed" "Muse Approved" "Muse Failed"; do
+            if printf '%s\n' "$PR_LABELS" | grep -q "\"$LABEL\""; then
+              REMOVE="${REMOVE:+$REMOVE,}$LABEL"
+            fi
+          done
+          if [ -n "$REMOVE" ]; then
+            gh pr edit "$PR" --repo "$REPO" --remove-label "$REMOVE"
+          fi
+          if ! printf '%s\n' "$PR_LABELS" | grep -q '"Awaiting CI"'; then
+            gh pr edit "$PR" --repo "$REPO" --add-label "Awaiting CI"
+          fi
+          gh pr comment "$PR" --repo "$REPO" --body "The head commit ($HEAD_SHA) skips CI, so no CI runs on it and nothing promotes it. Labels are reset to Awaiting CI${REMOVE:+ (removed: $REMOVE)}. Push a commit without a skip marker to run CI."

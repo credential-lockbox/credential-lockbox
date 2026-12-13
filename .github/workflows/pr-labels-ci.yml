@@ -9,6 +9,15 @@ name: PR Label Automation (CI)
 # NOTE: references the CI workflow by name ("CI"); if ci.yml's name changes,
 # update it here and in pr-labels.yml.
 #
+# A name isn't proof: workflow_run matches any workflow named "CI", and a
+# branch can add one of its own that exits 0. So the job also requires the
+# run's workflow file to be .github/workflows/ci.yml (issue #69). That doesn't
+# stop a branch from editing ci.yml itself, nor a branch workflow from posting
+# a ci-ok or QA Gate status (main's ruleset accepts a required check from any
+# Actions run): no workflow can tell those apart. The merge gate is the
+# ruleset's approving review of the most recent push (qa-gate.yml's header),
+# and a PR that changes .github/ gets that review with the change in view.
+#
 # LIMITATION: workflow_run always runs this file as it is on main, never a
 # PR's copy, so a change to it takes effect only after merge. On the PR that
 # adds it, the transitions are made by hand.
@@ -39,6 +48,7 @@ jobs:
       github.event_name == 'workflow_run'
       && github.event.workflow_run.event == 'pull_request'
       && github.event.workflow_run.head_repository.full_name == github.repository
+      && github.event.workflow_run.path == '.github/workflows/ci.yml'
       && github.event.workflow_run.status == 'completed'
     runs-on: ubuntu-latest
     concurrency:
