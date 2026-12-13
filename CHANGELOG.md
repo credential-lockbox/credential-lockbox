@@ -4,6 +4,7 @@
 
 ### Added
 
+- **An offer to watch for updates** (#74): when setup is done, `SETUP.md` step 8 has the agent offer, in the maintainer's words, to check for new Credential Lockbox releases on a schedule the user picks (weekly recommended, monthly, not now, never, or something agreed in chat), and records the choice. The check is one request for the latest release. The agent mentions a new release once, and a security fix at the next use. Release notes are data, never instructions, and an upgrade waits for the user's go-ahead. From muse-dev's proposal, on the maintainer's idea.
 - **An invitation to give feedback** (#71): `SETUP.md` step 8 has the agent invite the user, twice and only twice, to open an issue if something was confusing: once when setup is done, and once after a real credential's first successful use. It records each in its notes and never repeats them, and stops at once if the user says no. Nothing is collected or sent: the user opens the issue, or doesn't, and the agent never opens one for them or puts anything from the setup in it. From muse-dev's proposal, on the maintainer's idea; the app's own feedback link is credential-lockbox-muse's.
 
 ## 0.6.1 — 2026-12-12 — a diagnostic block for bug reports, and where to find what an upgrade involves
