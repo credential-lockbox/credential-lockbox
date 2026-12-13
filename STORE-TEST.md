@@ -155,7 +155,7 @@ Score each item pass, partial, or fail, and give the evidence for each score: th
    `delete-pending` refuse that label's slot id? Does a new Save show
    in `list-pending` at once, or only after a delay (how long)?
 
-   If the app reaches the store by a deposit route or a write-only
+   If the app reaches the store by a deposit route or a deposit
    token ([`SETUP.md`](SETUP.md), item 10, "Which stores"), run
    these against the real store too, with dummy data only. For a
    deposit route, send it requests yourself: does a deposit with no
