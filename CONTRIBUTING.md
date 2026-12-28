@@ -50,6 +50,8 @@ shellcheck *.sh test/*.sh .github/scripts/*.sh
 pipx run ruff==0.17.6 check . .github/scripts/md-links.py
 # every script executable in git, as CI checks first (prints nothing when right):
 git ls-files -s | awk '$1 != "100755" && $4 ~ /(\.sh|\.py)$/ { print $4 }'
+# CHANGELOG headings, SECURITY's table and ci.yml's release loop agree (prints nothing when right):
+.github/scripts/changelog-structure.sh CHANGELOG.md SECURITY.md .github/workflows/ci.yml
 ```
 
 The suite runs each script through `bash` or `python3`, so a new script committed without its execute bit passes it and fails only in CI: `chmod 755` it and `git add` it again.
@@ -69,7 +71,7 @@ Releases are tagged `vX.Y.Z`. Before the move here, releases were made in cmeans
 
 For the first release in this repository, first run Release as a dry run on `main` (Actions, Release, "Run workflow" on `main`, `dry_run` true): it builds and checks the assets here before any tag exists.
 
-1. Merge a PR that turns the `## Unreleased` section into `## X.Y.Z — YYYY-MM-DD — <title>`, with the review sentences and a link to the release's upgrade note (`[SECURITY.md, "From X.Y.Z"](SECURITY.md#supported-versions)`, for the release before), updates [`SECURITY.md`](SECURITY.md)'s Supported versions section (the table and the upgrade notes), and adds the version to `ci.yml`'s real-CHANGELOG release-notes check.
+1. Merge a PR that turns the `## Unreleased` section into `## X.Y.Z — YYYY-MM-DD — <title>`, with the review sentences and a link to the release's upgrade note (`[SECURITY.md, "From X.Y.Z"](SECURITY.md#supported-versions)`, for the release before), updates [`SECURITY.md`](SECURITY.md)'s Supported versions section (the table and the upgrade notes), and adds the version to `ci.yml`'s real-CHANGELOG release-notes check. CI fails until the heading, the table and that check list the same versions (`.github/scripts/changelog-structure.sh`).
 2. Wait for `ci-ok` to pass on that merge commit on `main`.
 3. Tag it and push the tag: `git tag vX.Y.Z <commit>`, then `git push origin vX.Y.Z`.
 

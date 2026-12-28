@@ -5,11 +5,14 @@
 #  1. Every "## " line in CHANGELOG is "## Unreleased" (at most once, before
 #     every release) or "## X.Y.Z — YYYY-MM-DD — <title>". A stray "## Fixed"
 #     would end a release's notes early in changelog-section.sh, with CI green.
-#  2. The versions in SECURITY's supported-versions table (rows starting
-#     "| X.Y.Z") are exactly the CHANGELOG's released versions.
+#  2. The versions in SECURITY's supported-versions table (the rows starting
+#     "| X.Y.Z" under "## Supported versions") are exactly the CHANGELOG's
+#     released versions.
 #  3. The versions in CI_YML's "for want in ..." loop (the real-CHANGELOG
 #     release-notes check) are exactly the same.
 # Prints each problem on stderr and exits 1 if there is any; exits 0 silently.
+# A date's month and day are checked by range, not against a calendar
+# (2026-02-31 passes).
 set -euo pipefail
 export LC_ALL=C
 
@@ -58,7 +61,7 @@ fi
 sorted() { printf '%s\n' "$@" | sort; }
 dups=$(sorted "${released[@]}" | uniq -d)
 if [ -n "$dups" ]; then
-  echo "$changelog: a version with more than one heading: $(echo "$dups" | tr '\n' ' ')" >&2
+  echo "$changelog: a version with more than one heading: $(echo "$dups" | paste -sd ' ' -)" >&2
   bad=1
 fi
 want=$(sorted "${released[@]}" | uniq)
@@ -67,16 +70,17 @@ want=$(sorted "${released[@]}" | uniq)
 compare() {
   local name=$1 got=$2 extra missing
   dups=$(printf '%s\n' "$got" | sort | uniq -d)
-  [ -z "$dups" ] || { echo "$name lists a version twice: $(echo "$dups" | tr '\n' ' ')" >&2; bad=1; }
+  [ -z "$dups" ] || { echo "$name lists a version twice: $(echo "$dups" | paste -sd ' ' -)" >&2; bad=1; }
   got=$(printf '%s\n' "$got" | sort -u)
   extra=$(comm -13 <(printf '%s\n' "$want") <(printf '%s\n' "$got") | sed '/^$/d')
   missing=$(comm -23 <(printf '%s\n' "$want") <(printf '%s\n' "$got") | sed '/^$/d')
-  [ -z "$extra" ] || { echo "$name lists a version the CHANGELOG has no release heading for: $(echo "$extra" | tr '\n' ' ')" >&2; bad=1; }
-  [ -z "$missing" ] || { echo "$name is missing a released version: $(echo "$missing" | tr '\n' ' ')" >&2; bad=1; }
+  [ -z "$extra" ] || { echo "$name lists a version the CHANGELOG has no release heading for: $(echo "$extra" | paste -sd ' ' -)" >&2; bad=1; }
+  [ -z "$missing" ] || { echo "$name is missing a released version: $(echo "$missing" | paste -sd ' ' -)" >&2; bad=1; }
 }
 
 # grep exits 1 when nothing matches; an empty list then shows as "missing".
-sec=$(tr -d '\r' <"$security" | grep -oE "^\| *${ver}( |\|)" | grep -oE "$ver" || true)
+sec=$(tr -d '\r' <"$security" | awk '/^## Supported versions$/ { f = 1; next } /^## / { f = 0 } f' |
+  grep -oE "^\| *${ver}( |\|)" | grep -oE "$ver" || true)
 compare "$security's supported-versions table" "$sec"
 
 loops=$(tr -d '\r' <"$ci" | grep -cE '^[[:space:]]*for want in ' || true)
@@ -88,7 +92,7 @@ else
   # shellcheck disable=SC2086 # split the loop's word list on purpose
   civ=$(printf '%s\n' $loop)
   odd=$(printf '%s\n' "$civ" | grep -vxE "$ver" | sed '/^$/d' || true)
-  [ -z "$odd" ] || { echo "$ci's release-notes loop has a word that isn't X.Y.Z: $(echo "$odd" | tr '\n' ' ')" >&2; bad=1; }
+  [ -z "$odd" ] || { echo "$ci's release-notes loop has a word that isn't X.Y.Z: $(echo "$odd" | paste -sd ' ' -)" >&2; bad=1; }
   compare "$ci's release-notes loop" "$(printf '%s\n' "$civ" | grep -xE "$ver" || true)"
 fi
 
