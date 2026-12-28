@@ -52,7 +52,7 @@ pipx run ruff==0.17.6 check . .github/scripts/md-links.py
 git ls-files -s | awk '$1 != "100755" && $4 ~ /(\.sh|\.py)$/ { print $4 }'
 ```
 
-A local run can print `skip:` lines for checks the machine can't run: no zsh, dash, ksh or mksh; no key directories or recipient files owned by another account and by root (CI makes them); running as root; no `script(1)`, `setsid -w` or writable `/dev/shm`; and the like. They're expected, and the suite still ends with ALL INTEROP CHECKS PASSED. CI runs those checks.
+A local run can print `skip:` lines for checks the machine can't run: no zsh, dash, ksh or mksh; no owner-only file owned by another user, and no key directories or recipient files owned by another account and by root (CI makes them); running as root; no `/proc`, UTF-8 locale, `script(1)`, `setsid -w` or writable `/dev/shm`; a hard core-file limit of 0. They're expected, and the suite still ends with ALL INTEROP CHECKS PASSED. CI runs those checks.
 
 The suite runs each script through `bash` or `python3`, so a new script committed without its execute bit passes it and fails only in CI: `chmod 755` it and `git add` it again.
 
@@ -73,7 +73,7 @@ For the first release in this repository, first run Release as a dry run on `mai
 
 1. Merge a PR that turns the `## Unreleased` section into `## X.Y.Z — YYYY-MM-DD — <title>`, with the review sentences and a link to the release's upgrade note (`[SECURITY.md, "From X.Y.Z"](SECURITY.md#supported-versions)`, for the release before), updates [`SECURITY.md`](SECURITY.md)'s Supported versions section (the table and the upgrade notes), and adds the version to `ci.yml`'s real-CHANGELOG release-notes check. Before it merges, check what [README](README.md#status)'s "Status" and the release's notes say a real setup runs (the author's, Muse's) against that setup as it is now, with the agent whose setup it cites, and fix any claim that has drifted in the same PR. A setup can change in the week before a release (#8).
 2. Wait for `ci-ok` to pass on that merge commit on `main`.
-3. Tag it and push the tag: `git tag vX.Y.Z <commit>`, then `git push origin vX.Y.Z`.
+3. Tag it and push the tag: `git tag vX.Y.Z <commit>`, then `git push origin vX.Y.Z`. Right before tagging, ask the agent whose setup step 1 checked whether it changed since. If it did and a claim no longer holds, don't tag: fix the setup, fix the claim by PR, or file an issue and say so in the notes, then tag (#8).
 
 `release.yml` then checks that the commit is on `main`, that its `ci-ok` passed, that the CHANGELOG has the heading and, from #42 on, that the version is newer than every published release (older releases get no backports, and the CHANGELOG keeps headings for 0.1.0 to 0.3.0, released elsewhere; a tag on an older commit runs that commit's `release.yml`, without this check), builds and attests the assets, and publishes the release. If it refuses because of `ci-ok` (`missing` or `pending` while CI on that commit is still running, since `ci-ok` starts only after the other jobs), open the commit's CI run in Actions and wait for it to finish. If it says `unreadable`, the call that reads `ci-ok` failed, and `gh`'s error is above it in the log, followed by `jq`'s: open the commit's CI run all the same. Then:
 

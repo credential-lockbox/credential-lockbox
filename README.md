@@ -32,7 +32,7 @@ Expect setup to take a while (about twenty minutes to the first full reply in on
 
 **Upgrade to a new release (once set up):**
 
-> Upgrade the Credential Lockbox to its latest release. Read SECURITY.md's "What an upgrade involves" for every release after the one we're on, and tell me what changes for each of us. Propose any mechanism change to me and wait for my approval before you apply it. Then tell me which release to download my script from, and we'll run our setup checks and compare the fingerprint again.
+> Upgrade the Credential Lockbox to its latest release. Read SECURITY.md's "What an upgrade involves" for every release after the one we're on, and tell me what changes for each of us. Propose any mechanism change to me and wait for my approval before you apply it. Then tell me which release to download my script from (or, if my side is the app, what changes for it), and we'll run our setup checks and compare the fingerprint again.
 
 **Stage a new credential (once set up):**
 
@@ -162,7 +162,7 @@ Your agent tells you which release to use (the one its own scripts come from) an
 
 ## Upgrading
 
-Both sides move to a new release together: your agent's scripts and yours come from the same release. What an upgrade involves, one note per release (for example, "From 0.5.1"), is in [`SECURITY.md`](SECURITY.md#supported-versions), "Supported versions". On the agent's side, a release that changes its scripts is a mechanism change: your agent proposes it, and applies it only once you approve. On your side, you download the new script as [`INSTALL-linux-macos.md`](INSTALL-linux-macos.md) or [`INSTALL-windows.md`](INSTALL-windows.md) says, into the same folder, keeping your `handoff-<name>.age` file, then run the setup check. With the app as your side, there's no script to download: your side changes only when your agent rebuilds the app, and [`SETUP.md`](SETUP.md)'s "The app as the user's side" (items 4 and 6) says what that involves. The upgrade prompt in "Prompts for your Muse", above, starts it.
+Both sides move to a new release together: your agent's scripts and yours come from the same release. What an upgrade involves, one note per release (for example, "From 0.5.1"), is in [`SECURITY.md`](SECURITY.md#supported-versions), "Supported versions". On the agent's side, a release that changes its scripts is a mechanism change: your agent proposes it, and applies it only once you approve. On your side, you download the new script as [`INSTALL-linux-macos.md`](INSTALL-linux-macos.md) or [`INSTALL-windows.md`](INSTALL-windows.md) says, into the same folder, keeping your `handoff-<name>.age` file, then run the setup check. With the app as your side, there's no script to download: your side changes only when your agent rebuilds the app, and [`SETUP.md`](SETUP.md)'s "The app as the user's side" (items 4 and 6) says what that involves. Either way, the upgrade prompt in "Prompts for your Muse", above, starts the upgrade.
 
 ## Platform
 
