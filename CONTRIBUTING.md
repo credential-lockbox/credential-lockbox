@@ -50,6 +50,8 @@ shellcheck *.sh test/*.sh .github/scripts/*.sh
 pipx run ruff==0.17.6 check . .github/scripts/md-links.py
 # every script executable in git, as CI checks first (prints nothing when right):
 git ls-files -s | awk '$1 != "100755" && $4 ~ /(\.sh|\.py)$/ { print $4 }'
+# CHANGELOG headings, SECURITY's table and ci.yml's release loop agree (prints nothing when right):
+.github/scripts/changelog-structure.sh CHANGELOG.md SECURITY.md .github/workflows/ci.yml
 ```
 
 A local run can print `skip:` lines for checks the machine can't run: no zsh, dash, ksh or mksh; no owner-only file owned by another user, and no key directories or recipient files owned by another account and by root (CI makes them); running as root; no `/proc`, UTF-8 locale, `script(1)`, `setsid -w` or writable `/dev/shm`; a hard core-file limit of 0. They're expected, and the suite still ends with ALL INTEROP CHECKS PASSED. CI runs those checks.
@@ -71,7 +73,7 @@ Releases are tagged `vX.Y.Z`. Before the move here, releases were made in cmeans
 
 For the first release in this repository, first run Release as a dry run on `main` (Actions, Release, "Run workflow" on `main`, `dry_run` true): it builds and checks the assets here before any tag exists.
 
-1. Merge a PR that turns the `## Unreleased` section into `## X.Y.Z — YYYY-MM-DD — <title>`, with the review sentences and a link to the release's upgrade note (`[SECURITY.md, "From X.Y.Z"](SECURITY.md#supported-versions)`, for the release before), updates [`SECURITY.md`](SECURITY.md)'s Supported versions section (the table and the upgrade notes), and adds the version to `ci.yml`'s real-CHANGELOG release-notes check. Before it merges, check what [README](README.md#status)'s "Status" and the release's notes say a real setup runs (the author's, Muse's) against that setup as it is now, with the agent whose setup it cites, and fix any claim that has drifted in the same PR. A setup can change in the week before a release (#8).
+1. Merge a PR that turns the `## Unreleased` section into `## X.Y.Z — YYYY-MM-DD — <title>`, with the review sentences and a link to the release's upgrade note (`[SECURITY.md, "From X.Y.Z"](SECURITY.md#supported-versions)`, for the release before), updates [`SECURITY.md`](SECURITY.md)'s Supported versions section (the table and the upgrade notes), and adds the version to `ci.yml`'s real-CHANGELOG release-notes check. CI fails until the heading, the table and that check list the same versions (`.github/scripts/changelog-structure.sh`). Before it merges, check what [README](README.md#status)'s "Status" and the release's notes say a real setup runs (the author's, Muse's) against that setup as it is now, with the agent whose setup it cites, and fix any claim that has drifted in the same PR. A setup can change in the week before a release (#8).
 2. Wait for `ci-ok` to pass on that merge commit on `main`.
 3. Tag it and push the tag: `git tag vX.Y.Z <commit>`, then `git push origin vX.Y.Z`. Right before tagging, ask the agent whose setup step 1 checked whether it changed since. If it did and a claim no longer holds, don't tag: fix the setup, fix the claim by PR, or file an issue and say so in the notes, then tag (#8).
 
