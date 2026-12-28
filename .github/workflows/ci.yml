@@ -337,6 +337,9 @@ jobs:
           broken 'no title' 's/^\(## 0\.5\.1 — 2026-12-02\) — .*/\1/' C "$h"
           broken 'an empty title' 's/^\(## 0\.5\.1 — 2026-12-02 — \).*/\1/' C "$h"
           broken 'month 13' 's/^## 0\.5\.1 — 2026-12-02 /## 0.5.1 — 2026-13-02 /' C "$h"
+          broken 'day 32' 's/^## 0\.5\.1 — 2026-12-02 /## 0.5.1 — 2026-12-32 /' C "$h"
+          broken 'a five-digit year' 's/^## 0\.5\.1 — 2026-12-02 /## 0.5.1 — 20260-12-02 /' C "$h"
+          broken 'no release at all' '/^## [0-9]/d' C 'no released version heading'
           broken 'Unreleased after a release' '/^## Unreleased$/d; s/^## 0\.4\.0 /## Unreleased\n\n&/' C 'must come once, before every release'
           broken 'Unreleased twice' 's/^## Unreleased$/&\n\n## Unreleased/' C 'must come once, before every release'
           broken 'a version heading twice' 's/^## 0\.5\.0 — /## 0.5.1 — 2026-12-02 — again\n\n&/' C 'more than one heading: 0.5.1'
