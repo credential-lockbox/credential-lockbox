@@ -310,6 +310,35 @@ jobs:
             exit 1
           fi
           [ ! -e "$RUNNER_TEMP/notes-none.md" ]
+      - name: CHANGELOG headings, SECURITY's table and the loop above agree
+        # changelog-section.sh ends a section at the next "## " line, so a
+        # stray "## Fixed" cut a release's notes short with CI green, and the
+        # versions in SECURITY.md's table and in the loop above are kept by
+        # hand (#33). The real files must pass, and each broken copy fail.
+        run: |
+          s=.github/scripts/changelog-structure.sh
+          $s CHANGELOG.md SECURITY.md .github/workflows/ci.yml
+          d="$RUNNER_TEMP/structure"
+          mkdir -p "$d"
+          broken() {  # NAME SED-SCRIPT FILE(C, S or Y)
+            cp CHANGELOG.md "$d/C"; cp SECURITY.md "$d/S"; cp .github/workflows/ci.yml "$d/Y"
+            sed -i "$2" "$d/$3"
+            if cmp -s "$d/$3" "$( case $3 in C) echo CHANGELOG.md;; S) echo SECURITY.md;; Y) echo .github/workflows/ci.yml;; esac )"; then
+              echo "$1: the sed changed nothing"; exit 1
+            fi
+            if $s "$d/C" "$d/S" "$d/Y" 2>/dev/null; then echo "$1: passed"; exit 1; fi
+          }
+          broken '## Fixed inside a release' '0,/^### Fixed/s//## Fixed/' C
+          broken 'a v before the version' 's/^## 0\.5\.1 /## v0.5.1 /' C
+          broken 'no date' 's/^## 0\.5\.1 — 2026-12-02 — /## 0.5.1 — /' C
+          broken 'a hyphen for the dash' 's/^## 0\.5\.1 — /## 0.5.1 - /' C
+          broken 'Unreleased after a release' 's/^## 0\.4\.0 /## Unreleased\n\n&/' C
+          broken 'a version heading twice' 's/^## 0\.5\.0 — /## 0.5.1 — /' C
+          broken 'SECURITY missing a release' '/^| 0\.5\.1 /d' S
+          broken 'SECURITY with an unreleased version' 's/^| 0\.5\.1 /| 9.9.9 | No | x |\n&/' S
+          broken 'the loop missing a release' 's/^\( *for want in .*\) 0\.5\.1 /\1 /' Y
+          broken 'the loop with an unreleased version' 's/^\( *for want in .*\); do/\1 9.9.9; do/' Y
+          broken 'the loop with a version twice' 's/^\( *for want in .*\); do/\1 0.5.1; do/' Y
       - name: release-notes.sh on synthetic cases
         run: |
           mkdir -p "$RUNNER_TEMP/demo"
