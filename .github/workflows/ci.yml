@@ -310,6 +310,61 @@ jobs:
             exit 1
           fi
           [ ! -e "$RUNNER_TEMP/notes-none.md" ]
+      - name: CHANGELOG headings, SECURITY's table and the loop above agree
+        # changelog-section.sh ends a section at the next "## " line, so a
+        # stray "## Fixed" cut a release's notes short with CI green, and the
+        # versions in SECURITY.md's table and in the loop above are kept by
+        # hand (#33). The real files must pass, and each broken copy fail.
+        run: |
+          s=.github/scripts/changelog-structure.sh
+          $s CHANGELOG.md SECURITY.md .github/workflows/ci.yml
+          d="$RUNNER_TEMP/structure"
+          mkdir -p "$d"
+          broken() {  # NAME SED-SCRIPT FILE(C, S or Y) WANT: the copy must fail, with WANT in its message
+            cp CHANGELOG.md "$d/C"; cp SECURITY.md "$d/S"; cp .github/workflows/ci.yml "$d/Y"
+            sed -i "$2" "$d/$3"
+            case $3 in C) o=CHANGELOG.md ;; S) o=SECURITY.md ;; Y) o=.github/workflows/ci.yml ;; esac
+            if cmp -s "$d/$3" "$o"; then
+              echo "$1: the sed changed nothing"; exit 1
+            fi
+            if out=$($s "$d/C" "$d/S" "$d/Y" 2>&1); then echo "$1: passed"; exit 1; fi
+            grep -qF -- "$4" <<<"$out" || { echo "$1: failed for another reason: $out"; exit 1; }
+          }
+          h="isn't '## Unreleased'"
+          broken '## Fixed inside a release' '/^## 0\.5\.1 /,/^## 0\.5\.0 /s/^### Fixed/## Fixed/' C "$h"
+          broken 'a v before the version' 's/^## 0\.5\.1 /## v0.5.1 /' C "$h"
+          broken 'no date' 's/^## 0\.5\.1 — 2026-12-02 — /## 0.5.1 — /' C "$h"
+          broken 'a hyphen for the dash' 's/^## 0\.5\.1 — /## 0.5.1 - /' C "$h"
+          broken 'no title' 's/^\(## 0\.5\.1 — 2026-12-02\) — .*/\1/' C "$h"
+          broken 'an empty title' 's/^\(## 0\.5\.1 — 2026-12-02 — \).*/\1/' C "$h"
+          broken 'month 13' 's/^## 0\.5\.1 — 2026-12-02 /## 0.5.1 — 2026-13-02 /' C "$h"
+          broken 'day 32' 's/^## 0\.5\.1 — 2026-12-02 /## 0.5.1 — 2026-12-32 /' C "$h"
+          broken 'a five-digit year' 's/^## 0\.5\.1 — 2026-12-02 /## 0.5.1 — 20260-12-02 /' C "$h"
+          broken 'month 00' 's/^## 0\.5\.1 — 2026-12-02 /## 0.5.1 — 2026-00-02 /' C "$h"
+          broken 'day 00' 's/^## 0\.5\.1 — 2026-12-02 /## 0.5.1 — 2026-12-00 /' C "$h"
+          broken 'a three-digit year' 's/^## 0\.5\.1 — 2026-12-02 /## 0.5.1 — 202-12-02 /' C "$h"
+          broken 'a title after two spaces' 's/^\(## 0\.5\.1 — 2026-12-02 —\) /\1  /' C "$h"
+          broken 'no release at all' '/^## [0-9]/d' C 'no released version heading'
+          broken 'Unreleased after a release' '/^## Unreleased$/d; s/^## 0\.4\.0 /## Unreleased\n\n&/' C 'must come once, before every release'
+          broken 'Unreleased twice' '0,/^## [0-9]/s/^## [0-9]/## Unreleased\n\n## Unreleased\n\n&/' C 'must come once, before every release'
+          broken 'a version heading twice' 's/^## 0\.5\.0 — /## 0.5.1 — 2026-12-02 — again\n\n&/' C 'more than one heading: 0.5.1'
+          broken 'SECURITY missing a release' '/^| 0\.5\.1 /d' S 'is missing a released version: 0.5.1'
+          broken 'SECURITY with an unreleased version' 's/^| 0\.5\.1 /| 9.9.9 | No | x |\n&/' S 'no release heading for: 9.9.9'
+          broken 'the loop missing a release' 's/^\( *for want in .*\) 0\.5\.1 /\1 /' Y 'is missing a released version: 0.5.1'
+          broken 'the loop with an unreleased version' 's/^\( *for want in .*\); do/\1 9.9.9; do/' Y 'no release heading for: 9.9.9'
+          broken 'the loop with a version twice' 's/^\( *for want in .*\); do/\1 0.5.1; do/' Y 'lists a version twice: 0.5.1'
+          # shellcheck disable=SC2016 # a literal $x for the loop, on purpose
+          broken 'a word in the loop that is no version' 's/^\( *for want in .*\); do/\1 "$x"; do/' Y "a word that isn't X.Y.Z"
+          broken 'no for-want loop' '/^ *for want in /d' Y "expected one 'for want in ...' loop"
+          broken 'a v before a version in the loop' 's/^\( *for want in .*\); do/\1 v9.9.9; do/' Y "a word that isn't X.Y.Z"
+          broken 'a second for-want loop' 's/^\( *\)\(for want in .*\)$/\1\2\n\1done\n\1\2/' Y "expected one 'for want in ...' loop"
+          # CRLF line endings in all three files must still pass.
+          sed 's/$/\r/' CHANGELOG.md >"$d/C"; sed 's/$/\r/' SECURITY.md >"$d/S"; sed 's/$/\r/' .github/workflows/ci.yml >"$d/Y"
+          $s "$d/C" "$d/S" "$d/Y" || { echo "CRLF copies failed"; exit 1; }
+          # A version-led row in another section of SECURITY.md isn't the table's.
+          cp CHANGELOG.md "$d/C"; cp .github/workflows/ci.yml "$d/Y"
+          { cat SECURITY.md; printf '\n## Other\n\n| Tested | x |\n| --- | --- |\n| 9.9.9 | y |\n'; } >"$d/S"
+          $s "$d/C" "$d/S" "$d/Y" || { echo "a row outside the supported-versions table counted"; exit 1; }
       - name: release-notes.sh on synthetic cases
         run: |
           mkdir -p "$RUNNER_TEMP/demo"
