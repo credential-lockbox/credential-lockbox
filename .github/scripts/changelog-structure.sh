@@ -103,7 +103,7 @@ elif [ "$marked" != "$newest" ]; then
   echo "$security's supported-versions table marks $marked '(the latest release)'; the newest release is $newest" >&2
   bad=1
 fi
-yes=$(printf '%s\n' "$section" | grep -iE "^\| *${ver}[^|]*\| *[*_]*yes" | grep -oE "^\| *${ver}" | grep -oE "$ver" || true)
+yes=$(printf '%s\n' "$section" | grep -iE "^\| *${ver}[^|]*\| *[*_]*yes([^a-z]|$)" | grep -oE "^\| *${ver}" | grep -oE "$ver" || true)
 if [ "$(printf '%s\n' "$yes" | sed '/^$/d')" != "$newest" ]; then
   echo "$security's supported-versions table: the Supported column should say 'Yes' for $newest only, and says it for: $(printf '%s\n' "$yes" | sed '/^$/d' | paste -sd ' ' - | sed 's/^$/(none)/')" >&2
   bad=1

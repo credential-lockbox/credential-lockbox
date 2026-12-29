@@ -381,6 +381,10 @@ jobs:
           cp CHANGELOG.md "$d/C"; cp .github/workflows/ci.yml "$d/Y"
           { cat SECURITY.md; printf '\n## Other\n\n| Tested | x |\n| --- | --- |\n| 9.9.9 | y |\n'; } >"$d/S"
           $s "$d/C" "$d/S" "$d/Y" || { echo "a row outside the supported-versions table counted"; exit 1; }
+          # An Oxford-comma upgrade note ("From X, Y, or Z.") parses (#78).
+          sed 's/^- \*\*From 0\.3\.0 or 0\.3\.1\.\*\*/- **From 0.3.0, 0.3.1, or 0.3.2.**/; /^- \*\*From 0\.3\.2\.\*\*/d' SECURITY.md >"$d/S"
+          cmp -s "$d/S" SECURITY.md && { echo "the Oxford-comma sed changed nothing"; exit 1; }
+          $s "$d/C" "$d/S" "$d/Y" || { echo "an Oxford-comma From failed"; exit 1; }
       - name: release-notes.sh on synthetic cases
         run: |
           mkdir -p "$RUNNER_TEMP/demo"
