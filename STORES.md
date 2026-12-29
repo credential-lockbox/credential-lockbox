@@ -56,7 +56,7 @@ The ranks follow from the table, and match the numbered list under "In order of 
 - **Rank 2** meets all six in full, but its connection reaches a whole account.
 - **Rank 3** meets one requirement only partly. Within a rank, a store whose replaced blobs can't be purged ranks lower (History).
 
-A setup has one Lockbox Store ([`SETUP.md`](SETUP.md) step 6), so the choice holds for every label: a store the app's Save can't reach by one of the deposit shapes leaves the app paste-only for every label ("Save from the app", below).
+A setup has one Lockbox Store ([`SETUP.md`](SETUP.md) step 6; two only while a store change is under way, "Changing stores" below), so the choice holds for every label: a store the app's Save can't reach by one of the deposit shapes leaves the app paste-only for every label ("Save from the app", below).
 
 The second table shows how each store behaves in practice: how Muse reaches it, what a replace and a delete leave behind, and what else its access opens.
 
@@ -134,7 +134,7 @@ Not yet verified on Muse: exactly what Allow Always covers (the service, the too
 Read this section before copying anything, whenever the user asks to move the blobs to another store, or your notes record a store change under way. Only ciphertext moves and the key stays the same, so the risk is in the order. A change changes every label's recorded fetch ([`SETUP.md`](SETUP.md)'s hard rules' list, item 4), so it's a mechanism change for every label (`SETUP.md` step 6). The proposal says:
 - what moves, and why;
 - the new store, with its R1 to R6 evidence;
-- which invariants it touches, and how they hold: 5, since the new store must keep the blobs off the key's disk, and 2, since copies left in the old store stay readable with this key;
+- which invariants it touches, and how they hold: 5, since the new store must keep the blobs off the key's disk; 2, since copies left in the old store stay readable with this key; and 7, since the copy relies on Provenance's store-change exception;
 - what the old store will keep afterward (step 5 below);
 - whether the app's Save can use the new store ("Which store to start with");
 - on macOS, that each label is staged fresh (below).
@@ -145,42 +145,43 @@ While a change is under way, the setup has two stores on purpose, and your notes
 
 **Shapes.** Between two fetched stores, each label's wrappers keep their shape. Only the fetch and the write command change, and the `key=` line if the slot name changes.
 - A slot name stays as it is if the new store accepts it. If it changes, the rewrap wrapper's `key=` line changes, and so does the fetch in the use and probe wrappers ([`ROTATION.md`](ROTATION.md) step 4, "The store's name for the label").
-- A file store (a separate volume, R1) has no fetch or write program. Its blob is a file that the use and probe wrappers read with `--blob-file`, and its rewrap wrapper has the file-store shape (`ROTATION.md` step 4). A move to or from one changes all three wrappers' shape. Write each new wrapper as `SETUP.md` steps 6 and 7 and `ROTATION.md` step 4 say, and run their `diff` checks.
+- A file store (a separate volume, R1) has no fetch or write program. Its blob is a file that the use and probe wrappers read with `--blob-file`, and its rewrap wrapper has the file-store shape (`ROTATION.md` step 4). A move to or from one changes all three wrappers' shape. Write each new wrapper as `SETUP.md` steps 6 and 7 and `ROTATION.md` step 4 say, and run their `diff` checks. On macOS, a fetched store's label has no rewrap wrapper (`SETUP.md`'s hard rules' list, item 7): a move from a file store to a fetched store removes it and records "none: staged again during a rotation", and a move the other way writes one.
 - Into a file store, "write" below means writing the file as `SETUP.md` step 6 says (`umask 077`, mode `0600`, in a `0700` directory), then running step 6's permission checks on it. Out of one, "fetch" means reading the file.
 
-**On macOS,** a fetched store has no checked place for a copy's file (`ROTATION.md` step 4), unless the user chose one there. Without one, each label moves by a fresh staging, not a copy. The user runs their handoff script again for the label, and you stage the blob into the new store as `SETUP.md` step 6 says, in place of step 3's Copy and Check the copy.
+**On macOS,** a move that needs a copy's file on a tmpfs (any move where the old or the new store is fetched, unless the old store is a file store, whose file is read in place) has no checked place for it (`ROTATION.md` step 4), unless the user chose one there. Without one, each label moves by a fresh staging, not a copy. The user runs their handoff script again for the label, and you stage the blob into the new store as `SETUP.md` step 6 says, in place of step 3's Copy and Check the copy.
 
 1. **Settle what's under way first.**
    - If your notes say `host may be compromised`, stop, as `SETUP.md` step 6 says.
    - Don't start while any of these holds: a rotation is under way (your notes record one, or `<key path>.previous` exists, `ROTATION.md`); `staging held` is on; a label is `stopped` or waiting for a staging. Finish or settle them first: both procedures write the same blobs.
-   - **With the app's Save on the old store** (`SETUP.md`, "The app as the user's side", item 10), the deployed build keeps saving there until it's replaced. Before step 3, do one of two things:
+   - **With the app's Save on the old store** (`SETUP.md`, "The app as the user's side", item 10), the deployed build keeps saving there until it's replaced. Before step 3 below, do one of two things:
      - rebuild without Save, or
-     - keep the old store's pending programs, and their expiry sweep, in force until a build for the new store passes [`STORE-TEST.md`](STORE-TEST.md)'s check 8 (step 6 below).
+     - keep the old store's pending programs, and their expiry sweep, in force until a build for the new store passes [`STORE-TEST.md`](STORE-TEST.md)'s check 8.
 
-     Either way, tell the user that Save to the new store waits for that build. Copy and paste works throughout. A rebuild is a changed build (item 4), and Save on the new store is item 10's mechanism change, with check 8 on it.
+     Either way, tell the user that Save to the new store waits for that build. Copy and paste works throughout. A rebuild is a changed build ("The app as the user's side", item 4), and Save on the new store is item 10's mechanism change, with check 8 on it.
 2. **Choose and check the new store.**
    - Run `SETUP.md` step 6's store checklist on it: R1 to R6 and the two properties after them. Also run `STORE-TEST.md` if the tables above haven't tested the store.
-   - Settle its connection's approvals as "Approving a connection" says, for the read tool and for the write tool (a rotation writes unattended too). Record them.
+   - Settle its connection's approvals as "Approving a connection" says, and record them: the read tool by Allow Always, since the use wrapper's fetch runs unattended; the write and delete tools as the user chooses, where Allow is enough, since staging, rotation and this change run with the user present; and, with Save on the new store, `delete-pending`'s delete as that section says.
    - Install its fetch and write programs (`SETUP.md` step 7's fetch rules, with the bounded timeout). Record them, with their sums, where the hard rules' list, item 1, puts them: the fetch script in the shared section, the write command with each label's sums, and a shipped connector's tool as a platform-managed path entry. Mark them **the new store, not yet in force**.
    - Record `store change: <old> to <new>, started <date>`, and each label as `store: old`.
 3. **Move one label at a time.** Before each run, compare the recorded sums of what it runs, as `SETUP.md` step 7 says. For each label:
-   - **Copy:** fetch its blob with the label's recorded fetch into `handoff-move-<label>`, in the directory that `ROTATION.md` step 4's file uses and by that file's rules. Write it with the new store's write program, under the label's slot name. The blob never enters your context, as at staging.
-   - **Check the copy:** fetch it back from the new store into `handoff-move-<label>-back`, beside the first file. Compare the two so that only the verdict reaches you: `[ "$(LC_ALL=C tr -d '[:space:]' <handoff-move-<label>)" = "$(LC_ALL=C tr -d '[:space:]' <handoff-move-<label>-back)" ] && echo match || echo mismatch`. Then remove both files. A mismatch is a stop: delete the label's copy in the new store, leave the label `store: old`, and report it.
-   - **Switch its record:** edit its wrappers by `SETUP.md` step 7's edit rule. Change its fetch (the hard rules' list, item 4) and, where it has a rewrap wrapper, that wrapper's write command and `key=` line (item 7). Record the new sums, and run the `diff` checks: probe against use, and `ROTATION.md` step 4's check for the rewrap wrapper. Record the label as `store: copied`.
+   - **The copy's files:** two, in the directory the label's rewrap file uses (`ROTATION.md` step 4), by that file's rules: `handoff-move-<label>` and `handoff-move-<label>-back` when the label is at most 82 bytes of letters, digits, `_` and `-`, otherwise fixed names of your own within those limits, recorded with the label. Never build a name from the label in a command.
+   - **Copy:** fetch its blob with the label's recorded fetch (from a file store, read its recorded file) into the first file. Write it with the new store's write program, under the label's slot name. The blob never enters your context, as at staging.
+   - **Check the copy:** fetch it back from the new store into the second file. Compare the two in one tool call, with both paths written out in full and in single quotes, so that only the verdict reaches you: `[ "$(LC_ALL=C tr -d '[:space:]' <'/run/user/1000/handoff-move-example')" = "$(LC_ALL=C tr -d '[:space:]' <'/run/user/1000/handoff-move-example-back')" ] && echo match || echo mismatch`. Then remove both files. A mismatch is a stop: delete the label's copy in the new store, leave the label `store: old`, and report it.
+   - **Switch its record:** edit its wrappers by `SETUP.md` step 7's edit rule. Change its fetch (the hard rules' list, item 4) and, where it has a rewrap wrapper, that wrapper's fetch, fetch-back, write command and `key=` line, or otherwise the label's recorded write command (item 7). Record the new sums, and run the `diff` checks: probe against use, and `ROTATION.md` step 4's check for the rewrap wrapper. Record the label as `store: copied`.
    - **Probe:** run its probe wrapper, which now fetches from the new store.
      - On `ok`, record `store: switched, probe ok <date>`.
      - On anything else, undo the switch: put the label's wrappers and their recorded sums back as they were (the old copy is untouched), and run the sum and `diff` checks again. Delete the label's copy in the new store, record `store: old, switch failed <date>: <result>`, and stop and report. A failed probe isn't a reason to try the next label.
-     - After a failed probe, the user decides between two options. Fix the cause and go on. Or drop the change: undo each switched label the same way, record `store change dropped <date>`, and purge the new store's copies as step 5 says.
+     - After a failed probe, the user decides between two options: fix the cause and go on, or drop the change ("Dropping a change", below).
 
-   **On a resume,** delete any `handoff-move-*` file left behind, and take each label from its recorded state: a `store: copied` label goes to Probe, and a `store: old` label starts again at Copy.
-4. **Check for other readers before anything is deleted.** Does anything else fetch a switched label from the old store: another host of this setup, another agent, or a scheduled job of the user's? If so, either move its fetch too, under its own records, or keep the old copy and record it as left behind (step 5). Ask the user if you can't tell.
+   **On a resume,** delete any copy's file left behind, and take each label from its recorded state: a `store: copied` label goes to Probe, and a `store: old` label starts again at Copy. A `store: old` label whose wrappers don't match their recorded sums was cut off mid-switch: put its wrappers back from the recorded copies, or stop and report.
+4. **Check for other readers before anything in the old store is deleted.** Does anything else fetch a switched label from the old store: another host of this setup, another agent, or a scheduled job of the user's? If so, either move its fetch too, under its own records, or keep the old copy and record it as left behind (step 5). Ask the user if you can't tell.
 5. **Purge the old store,** once every label says `store: switched`. Delete each label's blob there, except one that step 4 keeps for another reader (recorded). Also delete its history, trash and versions, where the store lets you.
 
    Most stores don't let you purge everything, so before you start, tell the user what you can and can't remove. The second table above has it, in "Old blob after a replace" and "Delete":
    - Dropbox's and Notion's deletes are soft, and Notion can still return a trashed page by its id.
    - On Drive, delete the superseded revisions first, then the file.
 
-   What stays behind is readable with the key it was made for, and there's no forward secrecy (invariant 2): a key that leaks later opens those copies too. Record each copy left behind. With the app's Save on the old store, empty its pending area once the build for the new store is in place.
+   What stays behind is readable with the key it was made for, and there's no forward secrecy (invariant 2): a key that leaks later opens those copies too. Record each copy left behind. With the app's Save on the old store, its pending items are the user's unstaged Saves, not yours to delete: once no build saves there, stage them or let item 10's sweep expire them, then drop its pending programs (step 6).
 6. **Record and close.**
    - Record the new store as the setup's Lockbox Store, with its R1 to R6 evidence and its approvals (`SETUP.md` step 8).
    - Drop the "not yet in force" mark from its programs, and drop the old store's programs. The old store's pending programs go once no build saves there.
@@ -188,9 +189,12 @@ While a change is under way, the setup has two stores on purpose, and your notes
    - Run the fresh dummy round trip that the mechanism-change rule asks for (`SETUP.md` step 5's dummy, with nothing stored).
    - Tell the user that the change is done, and what's left in the old store. With the app, also tell them that Save comes back once the build for the new store passes check 8.
 
-**Staging during a change.** A label staged again during a change goes into the store its record names now. A new label waits until the change is done. Once step 2 is done, it can instead go into the new store, and is recorded `store: switched` after its probe.
+**Staging during a change.** A label staged again during a change (other than step 3's macOS staging) goes into the store its record names now. A new label waits until the change is done. Once step 2 is done, it can instead go into the new store, and is recorded `store: switched` after its probe.
 
-**If a compromise response starts during a change** (the user says the key may have leaked), stop the change where it is. [`ROTATION.md`](ROTATION.md)'s Compromise takes over, and each label is handled in the store its record names now. Tell the user that both stores may hold copies made for the leaked key, and record it. Once the compromise response is done, the user either drops the change or resumes it:
-- **Resuming:** run step 1's checks. Leave labels already `store: switched` as they are, and don't reset them to `store: old`. Redo step 2 only if the new store's programs changed. Then go on with step 3 for the rest.
+**Dropping a change.** With the user's approval in a direct turn, undo each `store: copied` or `store: switched` label as step 3's Probe says for a failed one (wrappers and sums back, the checks again, its copy in the new store deleted), record `store change dropped <date>`, and purge what's left in the new store as step 5 says. The old store stays the Lockbox Store, and its copies are untouched.
 
-Either way, the old store's copies get step 5's purge, and what can't be purged is recorded as left behind.
+**If a compromise response starts during a change** (the user says the key may have leaked), stop the change where it is. [`ROTATION.md`](ROTATION.md)'s Compromise takes over, and each label is handled in the store its wrappers fetch from now: the new one for a `store: copied` or `store: switched` label, the old one otherwise. Tell the user that both stores may hold copies made for the leaked key, and record it. Once the compromise response is done, the user either resumes the change or drops it:
+- **Resuming:** run this section's step 1 checks. Leave labels already `store: switched` as they are, and don't reset them to `store: old`. Redo this section's step 2 only if the new store's programs changed. Then go on with this section's step 3 for the rest, whose old copies now hold the newly staged blobs.
+- **Dropping:** a label whose wrappers fetch from the new store can't simply be put back, since its copy in the old store was made for the leaked key. Put its wrappers back as "Dropping a change" says, and stage it again into the old store, as Compromise's staging does.
+
+Either way, in the store being left, delete the copies made for the leaked key as step 5 says. In the store kept, purge the history of the replaced blobs (`ROTATION.md`, "A store that keeps history"). Record what can't be purged.
