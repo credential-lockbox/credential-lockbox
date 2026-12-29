@@ -145,7 +145,7 @@ While a change is under way, the setup has two stores on purpose, and your notes
 
 **The deletion rule.** It holds for every delete in this section. Delete a label's blob from a store only when your notes record both of these:
 - the label's wrappers fetch from the other store;
-- a probe through them has given `ok` since they were switched there.
+- a probe through them has given `ok` on that store since they were last edited. Wrappers never edited during the change, or put back to their recorded pre-change sums, keep the `ok` they had before it.
 
 On a mismatch, a failed probe or any doubt, going forward or back, delete nothing. Leave the wrappers on the store that holds the label's current blob, record what happened, and stop and report. A copy that a stop leaves behind is deleted later, under this same rule.
 
@@ -176,10 +176,10 @@ On a mismatch, a failed probe or any doubt, going forward or back, delete nothin
    - **Switch its record:** edit its wrappers by `SETUP.md` step 7's edit rule. Change its fetch (the hard rules' list, item 4) and, where it has a rewrap wrapper, that wrapper's fetch, fetch-back, write command and `key=` line, or otherwise the label's recorded write command (item 7). Record the new sums, and run the `diff` checks: probe against use, and `ROTATION.md` step 4's check for the rewrap wrapper. Record the label as `store: copied`.
    - **Probe:** run its probe wrapper, which now fetches from the new store.
      - On `ok`, record `store: switched, probe ok <date>`.
-     - On anything else, delete nothing. If your notes record a staging or a compromise response for the label since its first `store: copied` in this change, its current blob is in the new store: leave the wrappers there, record `store: copied, probe failed <date>`, and stop and report. Otherwise undo the switch: put the label's wrappers and their recorded sums back as they were (the old copy is untouched), run the sum and `diff` checks again, record `store: old, switch failed <date>: <result>`, and stop and report. A failed probe isn't a reason to try the next label.
-     - After a failed probe, the user decides between two options: fix the cause and go on, or drop the change ("Dropping a change", below).
+     - On anything else, delete nothing, and undo the switch: put the label's wrappers and their recorded sums back as they were (the old copy is untouched), run the sum and `diff` checks again, record `store: old, switch failed <date>: <result>`, and stop and report. A failed probe isn't a reason to try the next label.
+     - After a failed probe, the user decides between two options: fix the cause and start the label again at Copy, or drop the change ("Dropping a change", below).
 
-   **On a resume,** delete any copy's file left behind, and take each label from its recorded state: any label whose wrappers fetch from the new store with no `ok` since they were switched there goes to Probe (after a failed probe, once the user has fixed the cause), and a `store: old` label starts again at Copy. A `store: old` label whose wrappers don't match their recorded sums was cut off mid-switch: put its wrappers back from the recorded copies, or stop and report.
+   **On a resume,** delete any copy's file left behind, and take each label by the store its wrappers fetch from (the store whose recorded sums they match), not by its recorded state. Wrappers on the new store with no `ok` there since their last edit go to Probe. Wrappers on the old store start again at Copy. Wrappers that match neither set of sums were cut off mid-switch: put them back from the recorded copies, or stop and report.
 4. **Check for other readers before anything in the old store is deleted.** Does anything else fetch a switched label from the old store: another host of this setup, another agent, or a scheduled job of the user's? If so, either move its fetch too, under its own records, or keep the old copy and record it as left behind (step 5). Ask the user if you can't tell.
 5. **Purge the old store,** once every label says `store: switched`, and the deletion rule holds for it. Delete each label's blob there, except one that step 4 keeps for another reader (recorded). Also delete its history, trash and versions, where the store lets you.
 
@@ -195,28 +195,33 @@ On a mismatch, a failed probe or any doubt, going forward or back, delete nothin
    - Run the fresh dummy round trip that the mechanism-change rule asks for (`SETUP.md` step 5's dummy, with nothing stored).
    - Tell the user that the change is done, and what's left in the old store. With the app, also tell them that Save comes back once the build for the new store passes check 8.
 
-**Staging during a change.** A label staged again during a change (other than step 3's macOS staging) goes into the store its record names now; a `store: copied` label is probed first, finishing its switch. A new label waits until the change is done or dropped.
+**Staging during a change.** Apart from step 3's macOS staging, nothing is staged while a change or a drop is under way: a new label, or a label the user wants to stage again, waits until it's done or dropped. Tell the user so. A compromise response is the exception, below.
 
 **Dropping a change.** Get the user's approval in a direct turn first. Then move back each label whose wrappers fetch from the new store, one at a time, by step 3 in reverse:
 1. Record `store: moving back`.
-2. Copy its blob from the new store to the old one, and check the copy. Copying back matters: a label staged again during the change has its current blob in the new store, and its old copy may hold the old credential.
+2. Copy its blob from the new store to the old one, and check the copy. Copying back, rather than only switching the wrappers, makes sure the old slot holds the checked blob the wrappers will fetch.
 3. Switch its wrappers back by the edit rule, with the sums and `diff` checks, and record `store: copied back`.
 4. Probe. On `ok`, record `store: old, moved back <date>`.
 
-On a mismatch or a failed probe, follow the deletion rule. Put the wrappers back on the new store if they were switched, with the sums and `diff` checks, record `store: move back failed <date>`, and stop and report.
+On a mismatch or a failed probe, follow the deletion rule. Put the wrappers back on the new store if they were switched, with the sums and `diff` checks, record `store: move back failed <date>`, and stop and report. The old store's slot now holds an unchecked copy, so the label goes forward again only through the drop: once the user has fixed the cause, it starts again at step 2 above, the copy.
 
 **On a resume of a drop:**
 - Delete any copy's file left behind.
 - A `store: moving back` label whose wrappers don't match their recorded sums was cut off mid-switch back. Put them back from the recorded copies, or stop and report. Otherwise it starts again at the copy.
 - A `store: copied back` label goes to the probe.
-- A `store: move back failed` label waits for the user, as after a failed probe.
+- A `store: move back failed` label waits for the user, as above.
+
+As in step 3, take each label by the store its wrappers' recorded sums match.
 
 **Where the copy's file can't go:** on macOS without a place for the file, the label is staged fresh into the old store instead of copied, as for the move itself. When the old store is a file store, the reverse write is a file store's write ("Shapes"), and the check reads that file in place.
 
-**Closing the drop:** once every label's wrappers fetch from the old store, with an `ok` probe there, record `store change dropped <date>`. Then purge the new store as step 5 says, under the deletion rule. The old store stays the Lockbox Store.
+**Closing the drop:** once the deletion rule holds for every label's copy in the new store (each label's wrappers fetch from the old store, with an `ok` probe there since their last edit), record `store change dropped <date>`. Then purge the new store as step 5 says, under the deletion rule. The old store stays the Lockbox Store.
 
-**If a compromise response starts during a change** (the user says the key may have leaked), stop the change where it is. [`ROTATION.md`](ROTATION.md)'s Compromise takes over, and each label is handled in the store its wrappers fetch from now: the new one for a `store: copied`, `store: switched` or `store: moving back` label, the old one otherwise (`store: old`, `store: copied back`). If it interrupted a drop, resuming means resuming the drop. Tell the user that both stores may hold copies made for the leaked key, and record it. Once the compromise response is done, the user either resumes the change or drops it:
-- **Resuming** (if it interrupted a drop, resume the drop instead): run this section's step 1 checks. Leave labels already `store: switched` as they are, and don't reset them to `store: old`. Redo this section's step 2 only if the new store's programs changed. Then go on with this section's step 3 for the rest, whose old copies now hold the newly staged blobs.
-- **Dropping:** a label whose wrappers fetch from the new store has its only blob for the new key there, and its copy in the old store was made for the leaked key. In this order: stage it again into the old store, as Compromise's staging does; switch its wrappers back by the edit rule, with its sums and `diff` checks; probe; and only on `ok` delete its copy in the new store and record it `store: old`. This replaces "Dropping a change"'s order for these labels.
+**If a compromise response starts during a change or a drop** (the user says the key may have leaked), it ends the change. [`ROTATION.md`](ROTATION.md)'s Compromise takes over, and every label is staged again there anyway. Before its staging, the user chooses which store stays: the new one only if step 2 is done for it, otherwise the old one. Then, for each label, in Compromise's own staging step:
+1. Stage it into the store that stays.
+2. Switch its wrappers there by the edit rule (sums and `diff` checks), if they fetch from the other store.
+3. Probe, as Compromise's staging does.
 
-Either way, in the store being left, delete the copies made for the leaked key as step 5 says, after step 4's check and under the deletion rule. In the store kept, purge the history of the replaced blobs (`ROTATION.md`, "A store that keeps history"). Record what can't be purged.
+Record `store change ended by compromise <date>: <store> kept`. If the new store stays, finish this section's step 6 for it. Otherwise the old store stays the Lockbox Store, and the new store's programs are dropped. Tell the user that both stores hold copies made for the leaked key, and record it.
+
+In the store that's left, delete every label's copy as step 5 says, after step 4's check and under the deletion rule. In the store kept, purge the history of the replaced blobs (`ROTATION.md`, "A store that keeps history"). Record what can't be purged.
