@@ -729,7 +729,14 @@ jobs:
           fi
 
   macos:
-    runs-on: macos-latest
+    # Intel for now: since 2026-12-29 GitHub's arm64 macOS pool has been
+    # short ("Due to capacity constraints, jobs targeting macOS arm64 runners
+    # may experience longer queue times"), and our jobs were dropped after
+    # 15 minutes unassigned. Nothing here depends on the architecture: age
+    # and jq come from Homebrew, and the job tests bash 3.2 and the BSD tools.
+    # Move back to macos-latest once arm64 jobs start reliably (a row on #16),
+    # and before GitHub retires its Intel macOS images.
+    runs-on: macos-15-intel
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
