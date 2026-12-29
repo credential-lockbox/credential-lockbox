@@ -4,7 +4,7 @@
 
 ### Added
 
-- A procedure for moving the blobs to another store (#9)
+- A procedure for moving the blobs to another store (#83, closes #9)
 
 ## 0.6.2 — 2026-12-28 — docs only: the app's sent-items marks and deposit shapes, and two offers at setup's end
 
