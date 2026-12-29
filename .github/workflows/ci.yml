@@ -370,6 +370,9 @@ jobs:
           broken 'a note for an unreleased version' 's/^- \*\*From 0\.5\.0\.\*\*/- **From 9.9.9.** x\n&/' S "no release heading for: 9.9.9"
           n=$(grep -oE '^\| [0-9.]+ \(the latest release\)' SECURITY.md | grep -oE '[0-9]+\.[0-9]+\.[0-9]+')
           broken 'a note From the newest release' "s/^- \*\*From 0\.5\.0\.\*\*/- **From $n.** x\n&/" S "the newest release (there's nothing newer"
+          broken 'a decorated Yes on an older row' 's/^| 0\.5\.1 | No |/| 0.5.1 | **yes** (until 2027) |/' S "should say 'Yes' for"
+          broken 'a note with the period outside the bold' 's/^- \*\*From 0\.5\.0\.\*\*/- **From 0.5.0**./' S "not in the form"
+          broken 'a lowercase second note' 's/^- \*\*From 0\.5\.0\.\*\*/- **from 0.5.0.** x\n&/' S "lists a version twice: 0.5.0"
           broken 'a From that is no version' 's/^- \*\*From 0\.5\.0\.\*\*/- **From v0.5.0.**/' S "whose 'From' isn't X.Y.Z"
           # CRLF line endings in all three files must still pass.
           sed 's/$/\r/' CHANGELOG.md >"$d/C"; sed 's/$/\r/' SECURITY.md >"$d/S"; sed 's/$/\r/' .github/workflows/ci.yml >"$d/Y"
