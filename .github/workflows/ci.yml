@@ -733,11 +733,12 @@ jobs:
     # short ("Due to capacity constraints, jobs targeting macOS arm64 runners
     # may experience longer queue times"), and our jobs were dropped after
     # 15 minutes unassigned. The tests don't depend on the architecture (they
-    # test bash 3.2 and the BSD tools), but installing age does: Homebrew has
-    # no bottles for Intel macOS (Tier 3), so `brew install age` builds Go and
-    # age from source, about 10 minutes. So on Intel, age is the official
-    # release binary of the version Homebrew installs today, pinned below;
-    # jq still comes from Homebrew (bottled). Move back to macos-latest and
+    # test bash 3.2 and the BSD tools), but installing age does: Homebrew's
+    # age has no Intel macOS bottle (Intel is Tier 3), so `brew install age`
+    # builds Go and age from source, about 10 minutes. So on Intel, age is the
+    # official release binary of the version Homebrew installs today, pinned
+    # below; jq still comes from Homebrew, from its Intel (Sonoma) bottle.
+    # Move back to macos-latest and
     # `brew install age jq` once arm64 jobs start reliably (a row on #16), and
     # before GitHub retires its Intel macOS images.
     runs-on: macos-15-intel
