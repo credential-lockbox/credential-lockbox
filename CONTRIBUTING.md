@@ -65,7 +65,7 @@ The suite needs only what the scripts need: `bash`, `python3` 3.7 or later, the 
 - Scripts: `bash` that parses under bash 3.2; Python from the standard library only, no third-party packages on the user's or the agent's side.
 - Messages never print a secret or anything derived from one, and errors say what to do next.
 - Docs and messages use American English spelling (behavior, color, license).
-- [`CHANGELOG.md`](CHANGELOG.md) gets an entry for every change, one line per change: `- **Short title** (#PR): what changed, for the user.` The reasons and edge cases go in the PR and the docs. A release adds two or three sentences on how it was reviewed and what wasn't run.
+- [`CHANGELOG.md`](CHANGELOG.md) gets an entry for every change, one line per change: `- Short title (#PR)`, adding `closes #N` for issues it closes. What changed, the reasons and the edge cases go in the PR and the docs. A release's section opens with a short summary: whether the scripts change, who has to do anything, and a link to its upgrade note. A release adds two or three sentences on how it was reviewed and what wasn't run.
 
 ## Releases
 
