@@ -145,7 +145,7 @@ While a change is under way, the setup has two stores on purpose, and your notes
 
 **The deletion rule.** It holds for every delete in this section. Delete a label's blob from a store only when your notes record both of these:
 - the label's wrappers fetch from the other store;
-- a probe through them has given `ok` on that store since they were last edited. Wrappers never edited during the change, or put back to their recorded pre-change sums, keep the `ok` they had before it.
+- a probe through them has given `ok` on that store since they, or the slot they fetch, last changed. Wrappers and a slot that are both unchanged since before the change keep the `ok` they had before it. A wrapper put back to its recorded pre-change sums after a failed probe, with the old slot untouched, counts as unchanged.
 
 On a mismatch, a failed probe or any doubt, going forward or back, delete nothing. Leave the wrappers on the store that holds the label's current blob, record what happened, and stop and report. A copy that a stop leaves behind is deleted later, under this same rule.
 
@@ -154,7 +154,7 @@ On a mismatch, a failed probe or any doubt, going forward or back, delete nothin
 - A file store (a separate volume, R1) has no fetch or write program. Its blob is a file that the use and probe wrappers read with `--blob-file`, and its rewrap wrapper has the file-store shape (`ROTATION.md` step 4). A move to or from one changes all three wrappers' shape. Write each new wrapper as `SETUP.md` steps 6 and 7 and `ROTATION.md` step 4 say, and run their `diff` checks. On macOS, a fetched store's label has no rewrap wrapper (`SETUP.md`'s hard rules' list, item 7): a move from a file store to a fetched store removes it and records "none: staged again during a rotation", and a move the other way writes one.
 - Into a file store, "write" below means writing the file as `SETUP.md` step 6 says (`umask 077`, mode `0600`, in a `0700` directory), then running step 6's permission checks on it. Out of one, "fetch" means reading the file.
 
-**On macOS,** a move that needs a copy's file on a tmpfs (any move where either store is fetched: even from a file store, the check fetches the copy back into a file) has no checked place for it (`ROTATION.md` step 4), unless the user chose one there. Without one, each label moves by a fresh staging, not a copy. The user runs their handoff script again for the label, and you stage the blob into the new store as `SETUP.md` step 6 says, in place of step 3's Copy and Check the copy.
+**On macOS,** a move that needs a copy's file on a tmpfs (any move where either store is fetched: even from a file store, the check fetches the copy back into a file) has no checked place for it (`ROTATION.md` step 4), unless the user chose one there. Without one, each label moves by a fresh staging, not a copy. The user runs their handoff script again for the label, with the same credential, unchanged at its service, and you stage the blob into the new store as `SETUP.md` step 6 says, in place of step 3's Copy and Check the copy. If the credential has changed since its last staging, the label can't be undone to the old store: say so in the proposal, and on a failed probe, stop and report.
 
 1. **Settle what's under way first.**
    - If your notes say `host may be compromised`, stop, as `SETUP.md` step 6 says.
@@ -197,7 +197,7 @@ On a mismatch, a failed probe or any doubt, going forward or back, delete nothin
 
 **Staging during a change.** Apart from step 3's macOS staging, nothing is staged while a change or a drop is under way: a new label, or a label the user wants to stage again, waits until it's done or dropped. Tell the user so. A compromise response is the exception, below.
 
-**Dropping a change.** Get the user's approval in a direct turn first. Then move back each label whose wrappers fetch from the new store, one at a time, by step 3 in reverse:
+**Dropping a change.** Get the user's approval in a direct turn first, and record `store change: dropping, approved <date>`: from then on, a resume follows this paragraph's rules only, never step 3's. Then move back each label whose wrappers fetch from the new store, one at a time, by step 3 in reverse:
 1. Record `store: moving back`.
 2. Copy its blob from the new store to the old one, and check the copy. Copying back, rather than only switching the wrappers, makes sure the old slot holds the checked blob the wrappers will fetch.
 3. Switch its wrappers back by the edit rule, with the sums and `diff` checks, and record `store: copied back`.
@@ -205,23 +205,23 @@ On a mismatch, a failed probe or any doubt, going forward or back, delete nothin
 
 On a mismatch or a failed probe, follow the deletion rule. Put the wrappers back on the new store if they were switched, with the sums and `diff` checks, record `store: move back failed <date>`, and stop and report. The old store's slot now holds an unchecked copy, so the label goes forward again only through the drop: once the user has fixed the cause, it starts again at step 2 above, the copy.
 
-**On a resume of a drop:**
-- Delete any copy's file left behind.
-- A `store: moving back` label whose wrappers don't match their recorded sums was cut off mid-switch back. Put them back from the recorded copies, or stop and report. Otherwise it starts again at the copy.
-- A `store: copied back` label goes to the probe.
-- A `store: move back failed` label waits for the user, as above.
-
-As in step 3, take each label by the store its wrappers' recorded sums match.
+**On a resume of a drop,** delete any copy's file left behind, and take each label by the store its wrappers' recorded sums match:
+- the new store's: start again at the copy back (a `store: move back failed` label only once the user has fixed the cause);
+- the old store's, with no `ok` there since the wrappers or the slot last changed: the probe;
+- the old store's, with that `ok`: nothing more;
+- neither: they were cut off mid-switch. Put them back from the recorded copies, or stop and report.
 
 **Where the copy's file can't go:** on macOS without a place for the file, the label is staged fresh into the old store instead of copied, as for the move itself. When the old store is a file store, the reverse write is a file store's write ("Shapes"), and the check reads that file in place.
 
-**Closing the drop:** once the deletion rule holds for every label's copy in the new store (each label's wrappers fetch from the old store, with an `ok` probe there since their last edit), record `store change dropped <date>`. Then purge the new store as step 5 says, under the deletion rule. The old store stays the Lockbox Store.
+**Closing the drop:** once the deletion rule holds for every label's copy in the new store (each label's wrappers fetch from the old store, with an `ok` probe there since they or the slot last changed, and each label moved back is recorded `store: old, moved back <date>`), record `store change dropped <date>`. Then purge the new store as step 5 says, under the deletion rule. The old store stays the Lockbox Store.
 
-**If a compromise response starts during a change or a drop** (the user says the key may have leaked), it ends the change. [`ROTATION.md`](ROTATION.md)'s Compromise takes over, and every label is staged again there anyway. Before its staging, the user chooses which store stays: the new one only if step 2 is done for it, otherwise the old one. Then, for each label, in Compromise's own staging step:
-1. Stage it into the store that stays.
+**If a compromise response starts during a change or a drop** (the user says the key may have leaked), it ends the change. [`ROTATION.md`](ROTATION.md)'s Compromise takes over, and every label is staged again there anyway. Before its staging, the user chooses which store stays: the new one only if step 2 is done for it, otherwise the old one. Record `store change: ending by compromise <date>, <store> stays`: from then on, a resume follows Compromise's recorded steps and this list only, never step 3's or the drop's. Delete any copy's file left on the tmpfs (it holds ciphertext for the leaked key). Then, for each label, in Compromise's own staging step:
+1. Stage it into the store that stays, with that store's write program (recorded in step 2 for the new store).
 2. Switch its wrappers there by the edit rule (sums and `diff` checks), if they fetch from the other store.
 3. Probe, as Compromise's staging does.
 
-Record `store change ended by compromise <date>: <store> kept`. If the new store stays, finish this section's step 6 for it. Otherwise the old store stays the Lockbox Store, and the new store's programs are dropped. Tell the user that both stores hold copies made for the leaked key, and record it.
+On a resume, take each label by its wrappers' sums: on the kept store, go on from its recorded staging and probe; on the other store with its staging into the kept store recorded, switch and probe; on the other store without one, stage it; matching neither, put them back from the recorded copies, or stop and report.
+
+Record `store change ended by compromise <date>: <store> kept`. If the new store stays, finish this section's step 6 for it, with step 1's handling of the app's Save. Otherwise the old store stays the Lockbox Store, and the new store's programs are dropped. Tell the user that both stores hold copies made for the leaked key, and record it.
 
 In the store that's left, delete every label's copy as step 5 says, after step 4's check and under the deletion rule. In the store kept, purge the history of the replaced blobs (`ROTATION.md`, "A store that keeps history"). Record what can't be purged.
