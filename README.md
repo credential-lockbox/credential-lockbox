@@ -184,7 +184,7 @@ What CI tests on each platform is in [`DESIGN.md`](DESIGN.md#what-ci-tests), “
 
 ## Status
 
-The core of this pattern (the private key only on the agent's machine, encryption on yours, ciphertext through chat, decryption in memory at use, the key and the ciphertext never on one disk) has run daily in the author's setup since October 2026. It began moving to the `age`-based format in November 2026. As of 2026-12-30 its programs read every `age`-based credential through `consume.py`, most of them only since that day. It still doesn't follow this repository in full: more than a third of its credentials are in older formats, on earlier tooling, and its daily check opens the stored blobs with its own code, which [`SETUP.md`](SETUP.md)'s hard rules don't allow (only `consume.py` decrypts). The details change with work on that setup, so they stay in its own records.
+The core of this pattern (the private key only on the agent's machine, encryption on yours, ciphertext through chat, decryption in memory at use, the key and the ciphertext never on one disk) has run daily in the author's setup since October 2026. It began moving to the `age`-based format in November 2026. As of 2026-12-30 every `age`-based credential in it is set up to be read through `consume.py`, most of them only since that day. It still doesn't follow this repository in full: more than a third of its credentials are in older formats, on earlier tooling, and its daily check opens the stored blobs with its own code, which [`SETUP.md`](SETUP.md)'s hard rules don't allow (only `consume.py` decrypts). The details change with work on that setup, so they stay in its own records.
 
 As of 2026-12-30:
 
