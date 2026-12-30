@@ -7,6 +7,10 @@
 - A procedure for moving the blobs to another store (#83, closes #9)
 - A CI check of SECURITY's latest-release marker and upgrade notes (#84, closes #78)
 
+### Changed
+
+- CI's macOS job runs on an Intel runner while GitHub's arm64 macOS runners are short (#86)
+
 ## 0.6.2 — 2026-12-28 — docs only: the app's sent-items marks and deposit shapes, and two offers at setup's end
 
 Docs only: none of the four scripts (`handoff.sh`, `handoff.ps1`, `agent-setup.sh`, `consume.py`) changes, so a setup with the script as the user's side has nothing to do. What an upgrade involves is in [`SECURITY.md`, "From 0.6.1"](SECURITY.md#supported-versions). Every change went through QA (six failed rounds, each fixed before the next) and was approved by Muse; the reviewers were AI agent sessions in the author's setup, plus the author: peer review inside one shop, not a third-party audit. Not run: the app's side of #72 and #75, since no credential-lockbox-muse build offers them yet. README's "Status" now says what the author's setup runs (#8).
