@@ -358,6 +358,22 @@ jobs:
           broken 'no for-want loop' '/^ *for want in /d' Y "expected one 'for want in ...' loop"
           broken 'a v before a version in the loop' 's/^\( *for want in .*\); do/\1 v9.9.9; do/' Y "a word that isn't X.Y.Z"
           broken 'a second for-want loop' 's/^\( *\)\(for want in .*\)$/\1\2\n\1done\n\1\2/' Y "expected one 'for want in ...' loop"
+          # SECURITY's latest-release marker, its one Yes, and one upgrade note per earlier release (#78).
+          broken 'the marker on an older release' 's/^| \([0-9.]*\) (the latest release) |/| \1 |/; s/^| 0\.5\.1 |/| 0.5.1 (the latest release) |/' S "the newest release is"
+          broken 'no latest-release marker' 's/^| \([0-9.]*\) (the latest release) |/| \1 |/' S "marks 0 rows"
+          broken 'two latest-release markers' 's/^| 0\.5\.1 |/| 0.5.1 (the latest release) |/' S "marks 2 rows"
+          broken 'a second Yes' 's/^| 0\.5\.1 | No |/| 0.5.1 | Yes |/' S "should say 'Yes' for"
+          broken 'the latest not Yes' 's/^\(| [0-9.]* (the latest release) |\) Yes |/\1 No |/' S "says it for: (none)"
+          broken 'an upgrade note deleted' '/^- \*\*From 0\.5\.0\.\*\*/d' S "upgrade notes ('From X.Y.Z') is missing a released version: 0.5.0"
+          broken 'an upgrade note twice' 's/^- \*\*From 0\.5\.0\.\*\*/- **From 0.5.0.** x\n&/' S "lists a version twice: 0.5.0"
+          broken 'half of an or-pair note' 's/^- \*\*From 0\.3\.0 or 0\.3\.1\.\*\*/- **From 0.3.0.**/' S "is missing a released version: 0.3.1"
+          broken 'a note for an unreleased version' 's/^- \*\*From 0\.5\.0\.\*\*/- **From 9.9.9.** x\n&/' S "no release heading for: 9.9.9"
+          n=$(grep -oE '^\| [0-9.]+ \(the latest release\)' SECURITY.md | grep -oE '[0-9]+\.[0-9]+\.[0-9]+')
+          broken 'a note From the newest release' "s/^- \*\*From 0\.5\.0\.\*\*/- **From $n.** x\n&/" S "the newest release (there's nothing newer"
+          broken 'a decorated Yes on an older row' 's/^| 0\.5\.1 | No |/| 0.5.1 | **yes** (until 2027) |/' S "should say 'Yes' for"
+          broken 'a note with the period outside the bold' 's/^- \*\*From 0\.5\.0\.\*\*/- **From 0.5.0**./' S "not in the form"
+          broken 'a lowercase second note' 's/^- \*\*From 0\.5\.0\.\*\*/- **from 0.5.0.** x\n&/' S "lists a version twice: 0.5.0"
+          broken 'a From that is no version' 's/^- \*\*From 0\.5\.0\.\*\*/- **From v0.5.0.**/' S "whose 'From' isn't X.Y.Z"
           # CRLF line endings in all three files must still pass.
           sed 's/$/\r/' CHANGELOG.md >"$d/C"; sed 's/$/\r/' SECURITY.md >"$d/S"; sed 's/$/\r/' .github/workflows/ci.yml >"$d/Y"
           $s "$d/C" "$d/S" "$d/Y" || { echo "CRLF copies failed"; exit 1; }
@@ -365,6 +381,10 @@ jobs:
           cp CHANGELOG.md "$d/C"; cp .github/workflows/ci.yml "$d/Y"
           { cat SECURITY.md; printf '\n## Other\n\n| Tested | x |\n| --- | --- |\n| 9.9.9 | y |\n'; } >"$d/S"
           $s "$d/C" "$d/S" "$d/Y" || { echo "a row outside the supported-versions table counted"; exit 1; }
+          # An Oxford-comma upgrade note ("From X, Y, or Z.") parses (#78).
+          sed 's/^- \*\*From 0\.3\.0 or 0\.3\.1\.\*\*/- **From 0.3.0, 0.3.1, or 0.3.2.**/; /^- \*\*From 0\.3\.2\.\*\*/d' SECURITY.md >"$d/S"
+          cmp -s "$d/S" SECURITY.md && { echo "the Oxford-comma sed changed nothing"; exit 1; }
+          $s "$d/C" "$d/S" "$d/Y" || { echo "an Oxford-comma From failed"; exit 1; }
       - name: release-notes.sh on synthetic cases
         run: |
           mkdir -p "$RUNNER_TEMP/demo"

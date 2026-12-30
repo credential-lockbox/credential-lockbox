@@ -10,6 +10,13 @@
 #     released versions.
 #  3. The versions in CI_YML's "for want in ..." loop (the real-CHANGELOG
 #     release-notes check) are exactly the same.
+#  4. In SECURITY's table, exactly one row is marked "(the latest release)",
+#     it's the newest released version, and it's the only row whose
+#     Supported column says "Yes" (#78).
+#  5. SECURITY's upgrade notes ("- **From X.Y.Z.**", or "From X.Y.Z or
+#     A.B.C.", "From X, Y, or Z.") name each released version but the newest
+#     exactly once, and nothing else (#78). A "Yes" in check 4 is any
+#     Supported cell starting with yes, in any case or in bold.
 # Prints each problem on stderr and exits 1 if there is any; exits 0 silently.
 # A date's month and day are checked by range, not against a calendar
 # (2026-02-31 passes).
@@ -82,6 +89,42 @@ compare() {
 sec=$(tr -d '\r' <"$security" | awk '/^## Supported versions$/ { f = 1; next } /^## / { f = 0 } f' |
   grep -oE "^\| *${ver}( |\|)" | grep -oE "$ver" || true)
 compare "$security's supported-versions table" "$sec"
+
+section=$(tr -d '\r' <"$security" | awk '/^## Supported versions$/ { f = 1; next } /^## / { f = 0 } f')
+newest=$(printf '%s\n' "${released[@]}" | sort -t. -k1,1n -k2,2n -k3,3n | tail -n 1)
+
+# 4. The latest-release marker and the one "Yes".
+marked=$(printf '%s\n' "$section" | grep -E "^\| *${ver} *\(the latest release\) *\|" | grep -oE "^\| *${ver}" | grep -oE "$ver" || true)
+nmarked=$(printf '%s\n' "$marked" | sed '/^$/d' | wc -l | tr -d ' ')
+if [ "$nmarked" -ne 1 ]; then
+  echo "$security's supported-versions table marks $nmarked rows '(the latest release)'; it should mark one, $newest" >&2
+  bad=1
+elif [ "$marked" != "$newest" ]; then
+  echo "$security's supported-versions table marks $marked '(the latest release)'; the newest release is $newest" >&2
+  bad=1
+fi
+yes=$(printf '%s\n' "$section" | grep -iE "^\| *${ver}[^|]*\| *[*_]*yes([^a-z]|$)" | grep -oE "^\| *${ver}" | grep -oE "$ver" || true)
+if [ "$(printf '%s\n' "$yes" | sed '/^$/d')" != "$newest" ]; then
+  echo "$security's supported-versions table: the Supported column should say 'Yes' for $newest only, and says it for: $(printf '%s\n' "$yes" | sed '/^$/d' | paste -sd ' ' - | sed 's/^$/(none)/')" >&2
+  bad=1
+fi
+
+# 5. One upgrade note per earlier release.
+froms=$(printf '%s\n' "$section" | grep -iE '^- \*\*from ' || true)
+unparsed=$(printf '%s\n' "$froms" | sed '/^$/d' | grep -vE '^- \*\*[Ff]rom [^*]*\.\*\*' | cut -c1-80 || true)
+[ -z "$unparsed" ] || { echo "$security has an upgrade note not in the form '- **From X.Y.Z.**': $unparsed" >&2; bad=1; }
+notes=$(printf '%s\n' "$froms" | sed -nE 's/^- \*\*[Ff]rom ([^*]*)\.\*\*.*/\1/p' |
+  awk '{ gsub(/,? or |, /, "\n"); print }' || true)
+odd=$(printf '%s\n' "$notes" | sed '/^$/d' | grep -vxE "$ver" || true)
+[ -z "$odd" ] || { echo "$security has an upgrade note whose 'From' isn't X.Y.Z: $(echo "$odd" | paste -sd ' ' -)" >&2; bad=1; }
+if printf '%s\n' "$notes" | grep -qxF "$newest"; then
+  echo "$security has an upgrade note 'From $newest', the newest release (there's nothing newer to upgrade to)" >&2
+  bad=1
+fi
+want_all=$want
+want=$(printf '%s\n' "$want_all" | grep -vxF "$newest" || true)
+compare "$security's upgrade notes ('From X.Y.Z')" "$(printf '%s\n' "$notes" | grep -xE "$ver" | grep -vxF "$newest" || true)"
+want=$want_all
 
 loops=$(tr -d '\r' <"$ci" | grep -cE '^[[:space:]]*for want in ' || true)
 if [ "$loops" -ne 1 ]; then

@@ -5,6 +5,7 @@
 ### Added
 
 - A procedure for moving the blobs to another store (#83, closes #9)
+- A CI check of SECURITY's latest-release marker and upgrade notes (#84, closes #78)
 
 ### Changed
 
