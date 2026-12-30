@@ -16,7 +16,7 @@
 - Dropping a store move no longer moves a label out of the new store if it was there from the start (#88)
 - A key rotation first settles what a store move left behind (#88)
 - A store move checks for other readers before it replaces a blob, and never copies or deletes a label without `consume.py` wrappers (#88)
-- README's "Status": one `age`-based production label doesn't go through `consume.py`, and about a third of all labels are still RSA-format (#88)
+- README's "Status": which stores and formats the author's labels use, and that one `age`-based label went through `consume.py` only from 2026-12-30 (#88)
 
 ### Upgrading
 
