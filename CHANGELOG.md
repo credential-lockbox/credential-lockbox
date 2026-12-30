@@ -1,6 +1,8 @@
 # Changelog — Credential Lockbox
 
-## Unreleased
+## 0.6.3 — 2026-12-30 — docs only: moving the blobs to another store
+
+Docs and CI only: none of the four scripts (`handoff.sh`, `handoff.ps1`, `agent-setup.sh`, `consume.py`) changes, so a setup with the script as the user's side has nothing to do. What an upgrade involves is in [`SECURITY.md`, "From 0.6.2"](SECURITY.md#supported-versions). Every change went through QA and was approved by Muse; the reviewers were AI agent sessions in the author's setup, plus the author: peer review inside one shop, not a third-party audit. Muse ran the store move live once, from S3 to Upstash and back, with one dummy label that had no wrappers to switch. Not run: switching a label's wrappers, a move of production labels, a file store, macOS, and a compromise response during a move.
 
 ### Added
 
