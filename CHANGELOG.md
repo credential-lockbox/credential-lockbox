@@ -4,7 +4,8 @@
 
 ### Highlights
 
-- **Fixes instructions your agent follows for two uncommon cases.** Dropping a store move, when labels already rested in both stores, moved some out of the store they had always been in. Rotating the key, after a store move left a copy for another reader, made that copy unopenable. Neither deleted a label's only current blob, but whatever still read the affected copy would stop working.
+- **Fixes a key rotation that could lose a credential:** the agent worked only from its own records, so a credential in the store that wasn't in them stopped opening for good when the old key was deleted. It happened in the author's setup in November 2026, with an early version. The agent now compares the store with its records first.
+- **Fixes two uncommon cases around moving stores.** Dropping a move, when labels already rested in both stores, moved some out of the store they had always been in. Rotating the key, after a move left a copy for another reader, made that copy unopenable. Neither deleted a label's only current blob, but whatever still read the affected copy would stop working.
 - **You have nothing to do yourself**, with the script or the app as your side: none of the four scripts (`handoff.sh`, `handoff.ps1`, `agent-setup.sh`, `consume.py`) changes. Have your agent upgrade before its next store move or key rotation.
 
 ### Added
@@ -16,6 +17,7 @@
 
 - Dropping a store move no longer moves a label out of the new store if it was there from the start (#88)
 - A key rotation first settles what a store move left behind (#88)
+- A key rotation, and a compromise response, compare the store with the agent's record first, so a label missing from the record isn't lost (#90)
 - A store move checks for other readers before it replaces a blob, and never copies or deletes a label without `consume.py` wrappers (#88)
 - README's "Status" says what has been used in production, tried with dummies or not field-tested, and that the author's setup doesn't follow this repository in full (#88, #89, #90)
 
@@ -297,7 +299,7 @@ The folder's first public version. Nothing here has been released before, so thi
 
 Before its first commit, the folder had a structural review and a line-level script review, with findings reproduced. PR #1 and PR #7 (the rotation tooling) then went through a cold read and several QA review rounds, each with Dev's own pre-QA reviews, and each pre-release PR after them (#12, #17, #20, #24, #29 and #34) had QA review rounds with Dev's pre-QA reviews. Every one was also reviewed by Muse, the agent the folder is written for, and merged only once the author had applied the `QA Approved` label, which only the author applies. Each PR records its rounds' findings and what was fixed or declined, in its body and its review comments. The reviewers were AI agent sessions in the author's setup, plus the author: peer review inside one shop, not a third-party audit.
 
-Before publication, Muse also ran it live: the published `consume.py` and wrappers on two of its production labels, one complete routine rotation on them (rotate, rewrap, last pass and retire, 2026-11-14), and each of the five stores in the table under README's "Choosing a store" end to end with a dummy blob (2026-11-14).
+Before publication, Muse also ran it live: the published `consume.py` and wrappers on two of its production labels, one complete routine rotation on them (rotate, rewrap, last pass and retire, 2026-11-14; a third label, in no record, was missed and had to be staged again), and each of the five stores in the table under README's "Choosing a store" end to end with a dummy blob (2026-11-14).
 
 ### Added
 
