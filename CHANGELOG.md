@@ -1,5 +1,11 @@
 # Changelog — Credential Lockbox
 
+## Unreleased
+
+### Added
+
+- Changing stores when labels already rest in two (#88)
+
 ## 0.6.3 — 2026-12-30 — docs only: moving the blobs to another store
 
 ### Highlights
