@@ -184,11 +184,13 @@ What CI tests on each platform is in [`DESIGN.md`](DESIGN.md#what-ci-tests), “
 
 ## Status
 
-The core of this pattern (the private key only on the agent's machine, encryption on yours, ciphertext through chat, decryption in memory at use, the key and the ciphertext never on one disk) has run daily in the author's setup since October 2026. It began moving to the `age`-based format in November 2026. As of 2026-12-30 it doesn't follow this repository in full: some of its credentials are still in older formats, and some are decrypted by its own code, which [`SETUP.md`](SETUP.md)'s hard rules don't allow (only `consume.py` decrypts). The details change with work on that setup, so they stay in its own records.
+The core of this pattern (the private key only on the agent's machine, encryption on yours, ciphertext through chat, decryption in memory at use, the key and the ciphertext never on one disk) has run daily in the author's setup since October 2026. It began moving to the `age`-based format in November 2026. As of 2026-12-30 it doesn't follow this repository in full: only a few of its credentials go through `consume.py`. The rest are still in older formats, or are decrypted by the setup's own code, which [`SETUP.md`](SETUP.md)'s hard rules don't allow (only `consume.py` decrypts) and which skips some of its checks. The details change with work on that setup, so they stay in its own records.
 
-- **Used with production credentials:** `consume.py`; the S3 bucket, of the stores in [`STORES.md`](STORES.md)'s table; and one complete routine rotation, on 2026-11-14, with 0.1.0's RSA-based tooling.
+As of 2026-12-30:
+
+- **Used with production credentials:** `consume.py`, for a few of them; the S3 bucket, of the stores in [`STORES.md`](STORES.md)'s table; and one complete routine rotation, of two labels on 2026-11-14, with 0.1.0's RSA-based tooling.
 - **Tried with dummy credentials only:** Upstash, Dropbox, Google Drive and Notion; the app on a phone; and the app's Save deposit shapes (the Upstash deposit token live, the S3 deposit route against a simulated S3).
-- **Not yet field-tested:** a routine rotation of production `age`-based credentials, a compromise response, a read-only store token, approvals on a fetch (`STORES.md`, “Approving a connection”), and typing a payload into `handoff.ps1` at a real Windows console (CI runs it with no console).
+- **Not yet field-tested:** a routine rotation of production `age`-based credentials, a compromise response, a read-only store token, approvals on a fetch (`STORES.md`, “Approving a connection”), encrypting on a phone without the app ([`INSTALL-options.md`](INSTALL-options.md#phones-untested)), and typing a payload into `handoff.ps1` at a real Windows console (CI runs it with no console).
 - **Tested by CI:** what the latest release ships, with interop and refusal tests on Linux, macOS and Windows ([`DESIGN.md`](DESIGN.md#what-ci-tests), “What CI tests”).
 
 [`CHANGELOG.md`](CHANGELOG.md) lists what ships and how each release was reviewed.
