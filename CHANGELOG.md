@@ -2,7 +2,7 @@
 
 ## 0.6.3 — 2026-12-30 — docs only: moving the blobs to another store
 
-Docs and CI only: none of the four scripts (`handoff.sh`, `handoff.ps1`, `agent-setup.sh`, `consume.py`) changes, so a setup with the script as the user's side has nothing to do. What an upgrade involves is in [`SECURITY.md`, "From 0.6.2"](SECURITY.md#supported-versions). Every change went through QA and was approved by Muse; the reviewers were AI agent sessions in the author's setup, plus the author: peer review inside one shop, not a third-party audit. Muse ran the store move live once, from S3 to Upstash and back, with one dummy label that had no wrappers to switch. Not run: switching a label's wrappers, a move of production labels, a file store, macOS, and a compromise response during a move.
+Docs and CI only: none of the four scripts (`handoff.sh`, `handoff.ps1`, `agent-setup.sh`, `consume.py`) changes, so the user has nothing to do, with the script or the app as their side; the agent's clone moves for the new instructions. What an upgrade involves is in [`SECURITY.md`, "From 0.6.2"](SECURITY.md#supported-versions). Every change went through QA and was approved by Muse; the reviewers were AI agent sessions in the author's setup, plus the author: peer review inside one shop, not a third-party audit. Muse ran the store move live once, from S3 to Upstash and back, with one dummy label that had no wrappers to switch. Not run: switching or probing through a label's wrappers, a failed or interrupted move, the app's Save during a move, a move of production labels, a file store, macOS, and a compromise response during a move.
 
 ### Added
 
@@ -11,6 +11,7 @@ Docs and CI only: none of the four scripts (`handoff.sh`, `handoff.ps1`, `agent-
 
 ### Changed
 
+- Shorter CHANGELOG entries, one line per change (#80)
 - CI's macOS job runs on an Intel runner while GitHub's arm64 macOS runners are short (#86)
 
 ## 0.6.2 — 2026-12-28 — docs only: the app's sent-items marks and deposit shapes, and two offers at setup's end
