@@ -1,10 +1,33 @@
 # Changelog — Credential Lockbox
 
-## Unreleased
+## 0.6.4 — 2026-12-30 — fixes to the store-move and key-rotation instructions
+
+### Highlights
+
+- **Fixes instructions your agent follows for two uncommon cases.** Dropping a store move, when labels already rested in both stores, moved some out of the store they had always been in. Rotating the key, after a store move left a copy for another reader, made that copy unopenable. Neither deleted a label's only current blob, but whatever still read the affected copy would stop working.
+- **You have nothing to do yourself**, with the script or the app as your side: none of the four scripts (`handoff.sh`, `handoff.ps1`, `agent-setup.sh`, `consume.py`) changes. Have your agent upgrade before its next store move or key rotation.
 
 ### Added
 
-- Changing stores when labels already rest in two (#88)
+- How to move stores when labels already rest in two (#88)
+
+### Fixed
+
+- Dropping a store move no longer moves a label out of the new store if it was there from the start (#88)
+- A key rotation first settles what a store move left behind (#88)
+- A store move checks for other readers before it replaces a blob, and never copies or deletes a label without `consume.py` wrappers (#88)
+- README's "Status": which stores and formats the author's labels use, that not all of them go through `consume.py`, and that the setup isn't ready for a routine rotation (#88, #89)
+
+### Upgrading
+
+- **Your agent**, with your go-ahead, moves its clone to 0.6.4 for the corrected instructions: [`SECURITY.md`, "From 0.6.3"](SECURITY.md#supported-versions).
+- **If a store move is under way**, or one left anything behind, upgrade before going on with it, dropping it or rotating the key.
+
+### How it was checked
+
+- **Review:** the change went through three QA rounds and was approved by Muse. The reviewers were AI agent sessions in the author's setup, plus the author: peer review inside one shop, not a third-party audit.
+- **Run live:** on 2026-12-30 Muse brought the author's 18 production labels, which rested in two stores, together in S3: 14 were already only there, 3 had a second copy deleted from the other store, and 1 was moved. That was before the new text was written, and the text draws on it.
+- **Not run:** the new text itself, dropping a move, a rotation after a move, a file store, macOS, and a compromise response during a move.
 
 ## 0.6.3 — 2026-12-30 — docs only: moving the blobs to another store
 
