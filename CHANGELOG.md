@@ -2,13 +2,10 @@
 
 ## 0.6.3 — 2026-12-30 — docs only: moving the blobs to another store
 
-**New:** a written procedure for moving your blobs to another store, one label at a time, with each copy checked before anything is deleted ([`STORES.md`, "Changing stores"](STORES.md#changing-stores)).
+### Highlights
 
-**Do I need to do anything?** No, with the script or the app as your side. This release is docs and CI only: none of the four scripts (`handoff.sh`, `handoff.ps1`, `agent-setup.sh`, `consume.py`) changes. With your go-ahead, your agent moves its clone to 0.6.3 for the new instructions ([`SECURITY.md`, "From 0.6.2"](SECURITY.md#supported-versions)).
-
-**How it was checked:** every change went through QA and was approved by Muse. The reviewers were AI agent sessions in the author's setup, plus the author: peer review inside one shop, not a third-party audit. Muse ran the move live once, from S3 to Upstash and back, with one dummy label that had no wrappers to switch.
-
-**Not run live:** switching or probing through a label's wrappers, a failed or interrupted move, the app's Save during a move, a move of production labels, a file store, macOS, and a compromise response during a move.
+- **You can now move your blobs to another store by a written procedure**, one label at a time, with each move checked before the old copy is deleted: [`STORES.md`, "Changing stores"](STORES.md#changing-stores).
+- **You have nothing to do**, with the script or the app as your side. This release is docs and CI only: none of the four scripts (`handoff.sh`, `handoff.ps1`, `agent-setup.sh`, `consume.py`) changes.
 
 ### Added
 
@@ -19,6 +16,17 @@
 
 - Shorter CHANGELOG entries, one line per change (#80)
 - CI's macOS job runs on an Intel runner while GitHub's arm64 macOS runners are short (#86)
+
+### Upgrading
+
+- **Your agent**, with your go-ahead, moves its clone to 0.6.3 for the new instructions: [`SECURITY.md`, "From 0.6.2"](SECURITY.md#supported-versions).
+- **Before moving your blobs to another store**, upgrade first: 0.6.3 is the first release with the procedure.
+
+### How it was checked
+
+- **Review:** every change went through QA and was approved by Muse. The reviewers were AI agent sessions in the author's setup, plus the author: peer review inside one shop, not a third-party audit.
+- **Run live:** Muse ran the move once, from S3 to Upstash and back, with one dummy label that had no wrappers to switch.
+- **Not run live:** switching or probing through a label's wrappers, a failed or interrupted move, the app's Save during a move, a move of production labels, a file store, macOS, and a compromise response during a move.
 
 ## 0.6.2 — 2026-12-28 — docs only: the app's sent-items marks and deposit shapes, and two offers at setup's end
 
