@@ -4,7 +4,7 @@
 
 ### Highlights
 
-- **Fixes two instructions your agent follows that could lose a credential**, both in uncommon cases: dropping a store move when labels already rested in both stores, and rotating the key after a store move left a blob behind.
+- **Fixes instructions your agent follows for two uncommon cases.** Dropping a store move, when labels already rested in both stores, moved some out of the store they had always been in. Rotating the key, after a store move left a copy for another reader, made that copy unopenable. Neither deleted a label's only current blob, but whatever still read the affected copy stopped working.
 - **You have nothing to do yourself**, with the script or the app as your side: none of the four scripts (`handoff.sh`, `handoff.ps1`, `agent-setup.sh`, `consume.py`) changes. Have your agent upgrade before its next store move or key rotation.
 
 ### Added
@@ -13,9 +13,10 @@
 
 ### Fixed
 
-- Dropping a store move no longer purges a label that was in the new store from the start (#88)
+- Dropping a store move no longer moves a label out of the new store if it was there from the start (#88)
 - A key rotation first settles what a store move left behind (#88)
-- A store move checks for other readers before it replaces a blob, and leaves labels without `consume.py` wrappers alone (#88)
+- A store move checks for other readers before it replaces a blob, and never copies or deletes a label without `consume.py` wrappers (#88)
+- README's "Status": one production label doesn't go through `consume.py`, and about a third are still RSA-format (#88)
 
 ### Upgrading
 
@@ -25,7 +26,7 @@
 ### How it was checked
 
 - **Review:** the change went through three QA rounds and was approved by Muse. The reviewers were AI agent sessions in the author's setup, plus the author: peer review inside one shop, not a third-party audit.
-- **Run live:** on 2026-12-30 Muse moved the author's production labels, which started in two stores, into S3. That was before the new text was written, and it's what the text is based on.
+- **Run live:** on 2026-12-30 Muse brought the author's 18 production labels, which rested in two stores, together in S3: 14 were already only there, 3 had a second copy deleted from the other store, and 1 was moved. That was before the new text was written, and the text draws on it.
 - **Not run:** the new text itself, dropping a move, a rotation after a move, a file store, macOS, and a compromise response during a move.
 
 ## 0.6.3 — 2026-12-30 — docs only: moving the blobs to another store
