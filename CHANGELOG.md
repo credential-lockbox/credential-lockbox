@@ -10,6 +10,7 @@
 ### Added
 
 - How to move stores when labels already rest in two (#88)
+- Releases: a full round of live tests before every tag, starting with this one (#90)
 
 ### Fixed
 
