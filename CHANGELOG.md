@@ -1,10 +1,32 @@
 # Changelog — Credential Lockbox
 
-## Unreleased
+## 0.6.4 — 2026-12-30 — fixes to the store-move and key-rotation instructions
+
+### Highlights
+
+- **Fixes two instructions your agent follows that could lose a credential**, both in uncommon cases: dropping a store move when labels already rested in both stores, and rotating the key after a store move left a blob behind.
+- **You have nothing to do yourself**, with the script or the app as your side: none of the four scripts (`handoff.sh`, `handoff.ps1`, `agent-setup.sh`, `consume.py`) changes. Have your agent upgrade before its next store move or key rotation.
 
 ### Added
 
-- Changing stores when labels already rest in two (#88)
+- How to move stores when labels already rest in two (#88)
+
+### Fixed
+
+- Dropping a store move no longer purges a label that was in the new store from the start (#88)
+- A key rotation first settles what a store move left behind (#88)
+- A store move checks for other readers before it replaces a blob, and leaves labels without `consume.py` wrappers alone (#88)
+
+### Upgrading
+
+- **Your agent**, with your go-ahead, moves its clone to 0.6.4 for the corrected instructions: [`SECURITY.md`, "From 0.6.3"](SECURITY.md#supported-versions).
+- **If a store move is under way**, or one left anything behind, upgrade before going on with it, dropping it or rotating the key.
+
+### How it was checked
+
+- **Review:** the change went through three QA rounds and was approved by Muse. The reviewers were AI agent sessions in the author's setup, plus the author: peer review inside one shop, not a third-party audit.
+- **Run live:** on 2026-12-30 Muse moved the author's production labels, which started in two stores, into S3. That was before the new text was written, and it's what the text is based on.
+- **Not run:** the new text itself, dropping a move, a rotation after a move, a file store, macOS, and a compromise response during a move.
 
 ## 0.6.3 — 2026-12-30 — docs only: moving the blobs to another store
 
