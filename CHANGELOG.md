@@ -27,7 +27,7 @@
 ### How it was checked
 
 - **Review:** the change went through three QA rounds and was approved by Muse. The reviewers were AI agent sessions in the author's setup, plus the author: peer review inside one shop, not a third-party audit.
-- **Run live:** on 2026-12-30 Muse brought the author's 18 production labels, which rested in two stores, together in S3: 14 were already only there, 3 had a second copy deleted from the other store, and 1 was moved. That was before the new text was written, and the text draws on it.
+- **Run live:** on 2026-12-30 Muse brought the author's 18 labels (17 real credentials and one dummy), which rested in two stores, together in S3: 14 were already only there, 3 had a second copy deleted from the other store, and 1 was moved. That was before the new text was written, and the text draws on it.
 - **Not run:** the new text itself, dropping a move, a rotation after a move, a file store, macOS, and a compromise response during a move.
 
 ## 0.6.3 — 2026-12-30 — docs only: moving the blobs to another store
