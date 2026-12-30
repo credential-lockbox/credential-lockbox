@@ -2,7 +2,13 @@
 
 ## 0.6.3 — 2026-12-30 — docs only: moving the blobs to another store
 
-Docs and CI only: none of the four scripts (`handoff.sh`, `handoff.ps1`, `agent-setup.sh`, `consume.py`) changes, so the user has nothing to do, with the script or the app as their side; the agent's clone moves for the new instructions. What an upgrade involves is in [`SECURITY.md`, "From 0.6.2"](SECURITY.md#supported-versions). Every change went through QA and was approved by Muse; the reviewers were AI agent sessions in the author's setup, plus the author: peer review inside one shop, not a third-party audit. Muse ran the store move live once, from S3 to Upstash and back, with one dummy label that had no wrappers to switch. Not run: switching or probing through a label's wrappers, a failed or interrupted move, the app's Save during a move, a move of production labels, a file store, macOS, and a compromise response during a move.
+**New:** a written procedure for moving your blobs to another store, one label at a time, with each copy checked before anything is deleted ([`STORES.md`, "Changing stores"](STORES.md#changing-stores)).
+
+**Do I need to do anything?** No, with the script or the app as your side. This release is docs and CI only: none of the four scripts (`handoff.sh`, `handoff.ps1`, `agent-setup.sh`, `consume.py`) changes. With your go-ahead, your agent moves its clone to 0.6.3 for the new instructions ([`SECURITY.md`, "From 0.6.2"](SECURITY.md#supported-versions)).
+
+**How it was checked:** every change went through QA and was approved by Muse. The reviewers were AI agent sessions in the author's setup, plus the author: peer review inside one shop, not a third-party audit. Muse ran the move live once, from S3 to Upstash and back, with one dummy label that had no wrappers to switch.
+
+**Not run live:** switching or probing through a label's wrappers, a failed or interrupted move, the app's Save during a move, a move of production labels, a file store, macOS, and a compromise response during a move.
 
 ### Added
 
