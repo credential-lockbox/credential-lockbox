@@ -4,7 +4,7 @@
 
 ### Highlights
 
-- **You can now move your blobs to another store by a written procedure**, one label at a time, with each move checked before the old copy is deleted: [`STORES.md`, "Changing stores"](STORES.md#changing-stores).
+- **You can now move your blobs to another store by a written procedure**, one label at a time, with each label checked from the new store before its old blob is deleted: [`STORES.md`, "Changing stores"](STORES.md#changing-stores).
 - **You have nothing to do**, with the script or the app as your side. This release is docs and CI only: none of the four scripts (`handoff.sh`, `handoff.ps1`, `agent-setup.sh`, `consume.py`) changes.
 
 ### Added
@@ -26,7 +26,7 @@
 
 - **Review:** every change went through QA and was approved by Muse. The reviewers were AI agent sessions in the author's setup, plus the author: peer review inside one shop, not a third-party audit.
 - **Run live:** Muse ran the move once, from S3 to Upstash and back, with one dummy label that had no wrappers to switch.
-- **Not run live:** switching or probing through a label's wrappers, a failed or interrupted move, the app's Save during a move, a move of production labels, a file store, macOS, and a compromise response during a move.
+- **Not run:** switching or probing through a label's wrappers, a failed or interrupted move, the app's Save during a move, a move of production labels, a file store, macOS, and a compromise response during a move.
 
 ## 0.6.2 — 2026-12-28 — docs only: the app's sent-items marks and deposit shapes, and two offers at setup's end
 
