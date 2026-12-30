@@ -4,7 +4,7 @@
 
 ### Highlights
 
-- **Fixes instructions your agent follows for two uncommon cases.** Dropping a store move, when labels already rested in both stores, moved some out of the store they had always been in. Rotating the key, after a store move left a copy for another reader, made that copy unopenable. Neither deleted a label's only current blob, but whatever still read the affected copy stopped working.
+- **Fixes instructions your agent follows for two uncommon cases.** Dropping a store move, when labels already rested in both stores, moved some out of the store they had always been in. Rotating the key, after a store move left a copy for another reader, made that copy unopenable. Neither deleted a label's only current blob, but whatever still read the affected copy would stop working.
 - **You have nothing to do yourself**, with the script or the app as your side: none of the four scripts (`handoff.sh`, `handoff.ps1`, `agent-setup.sh`, `consume.py`) changes. Have your agent upgrade before its next store move or key rotation.
 
 ### Added
@@ -16,7 +16,7 @@
 - Dropping a store move no longer moves a label out of the new store if it was there from the start (#88)
 - A key rotation first settles what a store move left behind (#88)
 - A store move checks for other readers before it replaces a blob, and never copies or deletes a label without `consume.py` wrappers (#88)
-- README's "Status": one production label doesn't go through `consume.py`, and about a third are still RSA-format (#88)
+- README's "Status": one `age`-based production label doesn't go through `consume.py`, and about a third of all labels are still RSA-format (#88)
 
 ### Upgrading
 
