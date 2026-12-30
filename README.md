@@ -188,7 +188,7 @@ The core of this pattern (the private key only on the agent's machine, encryptio
 
 As of 2026-12-30:
 
-- **Used with production credentials:** `consume.py`, for a few of them; the S3 bucket, of the stores in [`STORES.md`](STORES.md)'s table; and one complete routine rotation, of two labels on 2026-11-14, with 0.1.0's RSA-based tooling.
+- **Used with production credentials:** `consume.py`, for a few of them; the S3 bucket, of the stores in [`STORES.md`](STORES.md)'s table; and one routine rotation, of two labels on 2026-11-14, with 0.1.0's RSA-based tooling. It missed a third label that the setup hadn't recorded, which couldn't be opened until it was staged again on 2026-11-16.
 - **Tried with dummy credentials only:** Upstash, Dropbox, Google Drive and Notion; the app on a phone; and the app's Save deposit shapes (the Upstash deposit token live, the S3 deposit route against a simulated S3).
 - **Not yet field-tested:** a routine rotation of production `age`-based credentials, a compromise response, a read-only store token, approvals on a fetch (`STORES.md`, “Approving a connection”), encrypting on a phone without the app ([`INSTALL-options.md`](INSTALL-options.md#phones-untested)), and typing a payload into `handoff.ps1` at a real Windows console (CI runs it with no console).
 - **Tested by CI:** what the latest release ships, with interop and refusal tests on Linux, macOS and Windows ([`DESIGN.md`](DESIGN.md#what-ci-tests), “What CI tests”).
